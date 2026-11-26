@@ -21,19 +21,21 @@ jobs:
         id: key
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: nubo-firma-v1
+          path: ~/nubo-firma
+          key: nubo-firma-v2
       - name: Crear la clave de firma (solo la primera vez)
         if: steps.key.outputs.cache-hit != 'true'
         run: |
-          mkdir -p ~/.android
-          keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android \
-            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 36500 -dname "CN=Android Debug,O=Android,C=US"
+          mkdir -p ~/nubo-firma
+          keytool -genkeypair -keystore ~/nubo-firma/nubo.jks -storepass nubo-ajolote -keypass nubo-ajolote \
+            -alias nubo -keyalg RSA -keysize 2048 -validity 36500 -dname "CN=Nubo,O=Nubo,C=ES"
+      - name: Huella de la firma (debe ser SIEMPRE la misma)
+        run: keytool -list -keystore ~/nubo-firma/nubo.jks -storepass nubo-ajolote | grep -i "SHA-256\|SHA256" || true
       - uses: gradle/actions/setup-gradle@v4
         if: github.event_name != 'schedule'
       - name: Compilar
         if: github.event_name != 'schedule'
-        run: chmod +x gradlew && ./gradlew assembleDebug --stacktrace
+        run: chmod +x gradlew && NUBO_KEYSTORE=$HOME/nubo-firma/nubo.jks ./gradlew assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'schedule'
         with:

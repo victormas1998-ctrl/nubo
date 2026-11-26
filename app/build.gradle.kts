@@ -19,13 +19,27 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
+    // Firma FIJA: Android solo actualiza una app si todas las versiones llevan la misma firma.
+    // En GitHub la clave vive en la caché privada de Actions (NUBO_KEYSTORE); en tu ordenador se usa la de depuración.
+    val ks = System.getenv("NUBO_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        create("nubo") {
+            if (ks != null) {
+                storeFile = ks; storePassword = "nubo-ajolote"; keyAlias = "nubo"; keyPassword = "nubo-ajolote"
+            } else {
+                initWith(getByName("debug"))
+            }
+        }
+    }
+
     buildTypes {
+        debug { signingConfig = signingConfigs.getByName("nubo") }
         release {
             // R8: reduce y optimiza el APK
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("nubo")
         }
     }
     compileOptions {
