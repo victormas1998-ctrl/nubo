@@ -159,12 +159,138 @@ fun DrawScope.drawNubo3D(
 
     // cuerpo
     parts += 0f to { body(look, mood, base, cx, cy, rx, ry, rz, R, yaw, pitch, b, blink, tx, ty, spin, ::s) }
+    // accesorios 3D (cada pieza con su profundidad: lo que queda detrás de la cabeza se tapa)
+    accessory3D(parts, look.accessory, R, yaw, pitch, b, ::s)
     parts.sortBy { it.first }
     parts.forEach { it.second() }
+}
 
-    // accesorios sobre la cabeza, siguiendo el giro
-    val top = s(0f, 1.2f); val front = s(0f, 0f)
-    drawAccessoryFor(look.accessory, front.x, cy, top.y, rx, ry, R, b)
+private fun lin(x0: Float, y0: Float, x1: Float, y1: Float, vararg stops: Pair<Float, Color>) = Brush.linearGradient(*stops, start = Offset(x0, y0), end = Offset(x1, y1))
+private val RED_A = Color(0xFFFF8A9B); private val RED_B = Color(0xFFE6455A); private val RED_C = Color(0xFF9E1E33)
+
+private fun DrawScope.accessory3D(parts: ArrayList<Pair<Float, () -> Unit>>, acc: Int, R: Float, yaw: Float, pitch: Float, b: Float, s: (Float, Float) -> P3) {
+    val top = s(0f, 1.15f)
+    fun add(z: Float, f: () -> Unit) { parts += z to f }
+    when (acc) {
+        1 -> { // lazo
+            val p = s(0.6f, 0.85f); if (p.nz < -0.2f) return
+            add(p.z + 1f) {
+                val k = max(0.35f, abs(p.nz))
+                translate(p.x, p.y) { rotate(20f, Offset.Zero) { scale(k, 1f, Offset.Zero) {
+                    for (sg in listOf(-1f, 1f)) {
+                        drawPath(Path().apply {
+                            moveTo(0f, 0f); cubicTo(sg * R * 0.18f, -R * 0.26f, sg * R * 0.42f, -R * 0.2f, sg * R * 0.4f, 0f)
+                            cubicTo(sg * R * 0.42f, R * 0.2f, sg * R * 0.18f, R * 0.26f, 0f, 0f); close()
+                        }, lin(0f, -R * 0.25f, 0f, R * 0.25f, 0f to RED_A, 0.45f to RED_B, 1f to RED_C))
+                        rotate(sg * 23f, Offset(sg * R * 0.22f, -R * 0.08f)) {
+                            drawOval(Color.White.copy(alpha = 0.45f), Offset(sg * R * 0.22f - R * 0.08f, -R * 0.115f), Size(R * 0.16f, R * 0.07f))
+                        }
+                    }
+                    ball(0f, 0f, R * 0.1f, R * 0.09f, Color(0xFFD13248))
+                } } }
+            }
+        }
+        2 -> add(R * 2) { // sombrero de copa (cilindro)
+            translate(top.x, top.y + R * 0.08f) { rotate(Math.toDegrees((-0.14f + yaw * 0.15f).toDouble()).toFloat(), Offset.Zero) {
+                val bw = R * 0.62f; val bh = R * 0.12f + abs(pitch) * R * 0.1f; val cw = R * 0.4f; val ch = R * 0.62f
+                drawOval(lin(-bw, 0f, bw, 0f, 0f to Color(0xFF4A4560), 0.35f to Color(0xFF2E2A3A), 1f to Color(0xFF141019)), Offset(-bw, -bh), Size(bw * 2, bh * 2))
+                val crown = lin(-cw, 0f, cw, 0f, 0f to Color(0xFF55506B), 0.3f to Color(0xFF3B3650), 0.75f to Color(0xFF221E2C), 1f to Color(0xFF100D16))
+                drawRect(crown, Offset(-cw, -ch), Size(cw * 2, ch))
+                drawArc(crown, 0f, 180f, true, Offset(-cw, -bh * 0.6f), Size(cw * 2, bh * 1.2f))
+                drawRect(lin(-cw, 0f, cw, 0f, 0f to Color(0xFFFF7A8A), 0.35f to RED_B, 1f to Color(0xFF8A1A2C)), Offset(-cw, -R * 0.2f), Size(cw * 2, R * 0.11f))
+                drawOval(Color(0xFF4A4560), Offset(-cw, -ch - bh * 0.6f), Size(cw * 2, bh * 1.2f))
+                drawOval(Color.White.copy(alpha = 0.12f), Offset(-cw * 0.62f, -ch * 0.9f), Size(cw * 0.24f, ch * 0.7f))
+            } }
+        }
+        3 -> { // cascos: diadema por encima y auriculares a los lados (el lejano, detrás)
+            add(R * 0.9f) {
+                val a = s(-1.4f, 0.5f); val m = s(0f, 1.3f); val z = s(1.4f, 0.5f)
+                val path = Path().apply { moveTo(a.x, a.y); quadraticTo(m.x, m.y - R * 0.5f, z.x, z.y) }
+                drawPath(path, Color(0xFF2A2E40), style = Stroke(R * 0.14f, cap = StrokeCap.Round))
+                drawPath(path, Color.White.copy(alpha = 0.3f), style = Stroke(R * 0.035f, cap = StrokeCap.Round))
+            }
+            for (i in listOf(-1, 1)) {
+                val c = s(i * 1.5f, 0.3f)
+                add(if (c.z > 0f) R * 1.0f else c.z - R) { ball(c.x, c.y, R * 0.24f, R * 0.33f, Color(0xFFFF9F1C)); ball(c.x, c.y, R * 0.12f, R * 0.18f, Color(0xFF3A3F55)) }
+            }
+        }
+        4 -> add(R * 2) { // antena con luz
+            val tip = Offset(top.x + R * 0.12f, top.y - R * 0.55f)
+            drawPath(Path().apply { moveTo(top.x, top.y + R * 0.05f); quadraticTo(top.x + R * 0.12f, top.y - R * 0.2f, tip.x, tip.y) },
+                lin(top.x - 5f, 0f, top.x + 5f, 0f, 0f to Color(0xFF6A7090), 1f to Color(0xFF2A2E40)), style = Stroke(R * 0.055f, cap = StrokeCap.Round))
+            val gr = R * (0.3f + 0.08f * b)
+            drawCircle(Brush.radialGradient(listOf(Color(0xB3FFE678), Color(0x00FFE678)), tip, gr), gr, tip)
+            ball(tip.x, tip.y, R * 0.11f, R * 0.11f, Color(0xFFFFD23F))
+        }
+        5 -> add(R * 2) { // corona metálica con joyas
+            translate(top.x, top.y + R * 0.12f) {
+                val w = R * 0.48f; val h = R * 0.42f
+                val path = Path().apply {
+                    moveTo(-w, 0f); lineTo(-w * 1.08f, -h); lineTo(-w * 0.5f, -h * 0.45f); lineTo(0f, -h * 1.15f); lineTo(w * 0.5f, -h * 0.45f)
+                    lineTo(w * 1.08f, -h); lineTo(w, 0f); quadraticTo(0f, h * 0.25f, -w, 0f); close()
+                }
+                drawPath(path, lin(-w, -h, w, 0f, 0f to Color(0xFFFFF1A8), 0.35f to Color(0xFFFFC83D), 0.7f to Color(0xFFD8941A), 1f to Color(0xFF8A5A0A)))
+                drawPath(path, Color(0x80784600), style = Stroke(1.2f))
+                for ((x, y) in listOf(-w * 1.08f to -h, 0f to -h * 1.15f, w * 1.08f to -h)) ball(x, y, R * 0.055f, R * 0.055f, Color(0xFFFFE38A))
+                ball(0f, -h * 0.25f, R * 0.08f, R * 0.08f, RED_B); ball(-w * 0.55f, -h * 0.12f, R * 0.05f, R * 0.05f, Color(0xFF3FA9F5)); ball(w * 0.55f, -h * 0.12f, R * 0.05f, R * 0.05f, Color(0xFF3DDC97))
+            }
+        }
+        6 -> { // flor
+            val p = s(-0.62f, 0.8f); if (p.nz < -0.2f) return
+            add(p.z + 1f) {
+                translate(p.x, p.y) { scale(max(0.4f, abs(p.nz)), 1f, Offset.Zero) {
+                    for (i in 0 until 6) { val a = i * 1.047f + b * 0.2f; ball(cos(a) * R * 0.17f, sin(a) * R * 0.17f, R * 0.13f, R * 0.13f, Color(0xFFFF8FAB)) }
+                    ball(0f, 0f, R * 0.1f, R * 0.1f, Color(0xFFFFC83D))
+                } }
+            }
+        }
+        7 -> { // bufanda que rodea el cuello: la parte de atrás queda tapada
+            val front = ArrayList<P3>(); val back = ArrayList<P3>()
+            for (k in 0..30) { val u = (-PI + k / 30.0 * 2 * PI).toFloat(); val p = s(u, -0.55f); if (p.nz >= 0f) front += p else back += p }
+            fun band(pts: List<P3>, dark: Boolean) {
+                if (pts.size < 2) return
+                val path = Path().apply { pts.sortedBy { it.x }.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
+                drawPath(path, if (dark) Color(0xFF8A1A2C) else RED_B, style = Stroke(R * 0.26f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                if (!dark) drawPath(path, Color.White.copy(alpha = 0.22f), style = Stroke(R * 0.05f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+            add(-R * 2) { band(back, true) }
+            add(R * 0.5f) {
+                band(front, false)
+                val t = s(0.55f, -0.6f)
+                translate(t.x, t.y) { rotate(7f, Offset.Zero) {
+                    drawRoundRect(lin(-R * 0.1f, 0f, R * 0.12f, 0f, 0f to Color(0xFFFF7A8A), 0.5f to RED_B, 1f to RED_C), Offset(-R * 0.1f, 0f), Size(R * 0.22f, R * 0.5f),
+                        androidx.compose.ui.geometry.CornerRadius(R * 0.06f))
+                    for (k in 0 until 4) drawRect(Color.White.copy(alpha = 0.5f), Offset(-R * 0.08f + k * R * 0.055f, R * 0.46f), Size(R * 0.025f, R * 0.1f))
+                } }
+            }
+        }
+        8 -> { // gafas de sol sobre los ojos
+            val es = listOf(s(-0.45f, 0.2f), s(0.45f, 0.2f))
+            add(R * 0.6f) {
+                for (e in es) {
+                    if (e.nz < 0.05f) continue
+                    translate(e.x, e.y) { scale(max(0.3f, e.nz), 1f, Offset.Zero) {
+                        drawRoundRect(lin(0f, -R * 0.17f, 0f, R * 0.17f, 0f to Color(0xFF3A3550), 0.5f to Color(0xFF15121F), 1f to Color(0xFF2A2540)),
+                            Offset(-R * 0.25f, -R * 0.17f), Size(R * 0.5f, R * 0.34f), androidx.compose.ui.geometry.CornerRadius(R * 0.13f))
+                        drawLine(Color.White.copy(alpha = 0.6f), Offset(-R * 0.17f, -R * 0.08f), Offset(R * 0.02f, -R * 0.12f), R * 0.035f, StrokeCap.Round)
+                    } }
+                }
+                if (es[0].nz > 0.05f && es[1].nz > 0.05f) drawPath(Path().apply {
+                    moveTo(es[0].x + R * 0.22f * es[0].nz, es[0].y - R * 0.06f)
+                    quadraticTo((es[0].x + es[1].x) / 2, es[0].y - R * 0.12f, es[1].x - R * 0.22f * es[1].nz, es[1].y - R * 0.06f)
+                }, Color(0xFF15121F), style = Stroke(R * 0.05f))
+            }
+        }
+        9 -> add(R * 2) { // gorro de fiesta (cono con rayas)
+            translate(top.x + R * 0.12f, top.y + R * 0.1f) { rotate(Math.toDegrees((0.22f + yaw * 0.2f).toDouble()).toFloat(), Offset.Zero) {
+                val w = R * 0.3f; val h = R * 0.8f
+                val cone = Path().apply { moveTo(-w, 0f); lineTo(0f, -h); lineTo(w, 0f); quadraticTo(0f, w * 0.35f, -w, 0f); close() }
+                drawPath(cone, lin(-w, 0f, w, 0f, 0f to Color(0xFF9D97FF), 0.4f to Color(0xFF6C63FF), 1f to Color(0xFF2F2890)))
+                clipPath(cone) { for (k in 1..3) { val y = -h * k * 0.24f; drawArc(Color(0xFFFFD23F), 0f, 180f, false, Offset(-w, y - w * 0.25f), Size(w * 2, w * 0.5f), style = Stroke(R * 0.06f)) } }
+                ball(0f, -h, R * 0.11f, R * 0.11f, Color(0xFFFF8FAB))
+            } }
+        }
+    }
 }
 
 private fun DrawScope.body(
