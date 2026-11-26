@@ -183,7 +183,8 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             if (nm.currentInterruptionFilter > android.app.NotificationManager.INTERRUPTION_FILTER_ALL) { mood = Mood.SLEEPY; continue }
             val now = System.currentTimeMillis()
             // viendo un vídeo: se queda sentado, sin galletas, y comenta muy de vez en cuando
-            watching?.let { np ->
+            val np = watching
+            if (np != null) {
                 if (now - lastWatchTalk > Random.nextLong(150_000, 300_000)) { lastWatchTalk = now; say(MediaWatcher.idleLine(np), Mood.CURIOUS) }
                 continue
             }
