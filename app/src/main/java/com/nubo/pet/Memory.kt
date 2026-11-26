@@ -34,7 +34,9 @@ class Memory(private val file: File) {
     var autoOverlay = true      // salir a la pantalla al minimizar la app
     var chatty = 1              // 0 poco, 1 normal, 2 mucho
     var theme = 0               // 0 automático, 1 claro, 2 oscuro
-    var wander = true           // pasear libremente por su escenario
+    var wander = true
+    var voicePreset = 0
+    var voiceName = ""           // pasear libremente por su escenario
 
     fun inc(k: String, n: Int = 1): Int { val v = (counters[k] ?: 0) + n; counters[k] = v; return v }
     fun count(k: String) = counters[k] ?: 0
@@ -80,7 +82,7 @@ class Memory(private val file: File) {
             claudeKey = o.optString("ck", ""); overlayOn = o.optBoolean("overlay")
             autoOverlay = if (o.has("autoOverlay")) o.optBoolean("autoOverlay") else true
             chatty = if (o.has("chatty")) o.optInt("chatty") else 1
-            theme = o.optInt("theme"); wander = if (o.has("wander")) o.optBoolean("wander") else true
+            theme = o.optInt("theme"); voicePreset = o.optInt("vp"); voiceName = o.optString("vn", ""); wander = if (o.has("wander")) o.optBoolean("wander") else true
             o.optJSONArray("chat")?.let { a ->
                 for (i in 0 until a.length()) a.getJSONArray(i).let { chat += ChatMsg(it.getBoolean(0), it.getString(1), it.getLong(2)) }
             }
@@ -107,6 +109,7 @@ class Memory(private val file: File) {
         o.put("streak", streak).put("lastDay", lastDay).put("voice", voice)
         o.put("ck", claudeKey).put("overlay", overlayOn)
         o.put("autoOverlay", autoOverlay).put("chatty", chatty).put("theme", theme).put("wander", wander)
+        o.put("vp", voicePreset).put("vn", voiceName)
         o.put("chat", JSONArray().apply { chat.takeLast(80).forEach { put(JSONArray().put(it.fromPet).put(it.text).put(it.time)) } })
         return o.toString()
     }

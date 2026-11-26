@@ -76,12 +76,29 @@ fun Creature(
     val squash = remember { Animatable(0f) }
     val hop = remember { Animatable(0f) }
     val twirl = remember { Animatable(0f) }
+    val lookX = remember { Animatable(0f) }
+    val lookY = remember { Animatable(0f) }
+    val wave = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         while (true) {
             delay(Random.nextLong(2200, 5200))
             blink.animateTo(1f, tween(70)); blink.animateTo(0f, tween(110))
+        }
+    }
+    // vida propia: mira a su alrededor y de vez en cuando saluda con la manita
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(Random.nextLong(1800, 4200))
+            when (Random.nextInt(6)) {
+                0 -> { wave.snapTo(0f); wave.animateTo(1f, tween(1400, easing = LinearEasing)); wave.snapTo(0f) }
+                1, 2 -> { lookX.animateTo(0f, tween(400)); lookY.animateTo(0f, tween(400)) }
+                else -> {
+                    launch { lookX.animateTo(Random.nextFloat() * 1.6f - 0.8f, spring(0.6f, 120f)) }
+                    lookY.animateTo(Random.nextFloat() * 1.0f - 0.5f, spring(0.6f, 120f))
+                }
+            }
         }
     }
     LaunchedEffect(mood) {
@@ -112,7 +129,8 @@ fun Creature(
         val r = size.minDimension * 0.30f * stage
         if (showScene) drawScene(look.scene, LocalTime.now().hour, clock.value, center.y + r)
         withTransform({ rotate(twirl.value, center) }) {
-            drawNubo(look, mood, level, breath.value, step.value, spin.value, walking, blink.value, squash.value, hop.value, tiltX(), tiltY())
+            drawNubo(look, mood, level, breath.value, step.value, spin.value, walking, blink.value, squash.value, hop.value,
+                (tiltX() + lookX.value).coerceIn(-1f, 1f), (tiltY() + lookY.value).coerceIn(-1f, 1f), wave.value)
         }
         if (mood == Mood.SLEEPY) {
             val b = breath.value
@@ -152,7 +170,7 @@ private fun DrawScope.tri(c: Color, vararg p: Float) = drawPath(Path().apply { m
 
 fun DrawScope.drawNubo(
     look: Look, mood: Mood, level: Int, b: Float, st: Float, spin: Float, walking: Boolean,
-    blink: Float, squash: Float, hop: Float, tx: Float, ty: Float,
+    blink: Float, squash: Float, hop: Float, tx: Float, ty: Float, waveT: Float = 0f,
 ) {
     val stage = when { level >= 6 -> 1f; level >= 3 -> 0.9f; else -> 0.78f }
     val r = size.minDimension * 0.30f * stage
@@ -182,9 +200,10 @@ fun DrawScope.drawNubo(
         if (look.ears == 5) drawTail(cx, cy, w, h, r, body, b)
         drawEars(look.ears, cx, top, w, h, r, body, b)
         val wave = if (mood == Mood.EXCITED) sin(st * twoPi) * 25f else 0f
+        val hello = if (waveT > 0f) -110f + sin(waveT * twoPi * 3) * 25f else 0f
         for (i in listOf(-1, 1)) {
             val p = Offset(cx + i * w * 0.92f, cy + h * 0.15f)
-            rotate(degrees = i * (20f + wave), pivot = p) { oval(body.darken(0.15f), p.x - r * 0.12f, cy + h * 0.05f, r * 0.24f, r * 0.36f) }
+            rotate(degrees = i * (20f + wave) + (if (i == -1) -hello else 0f), pivot = p) { oval(body.darken(0.15f), p.x - r * 0.12f, cy + h * 0.05f, r * 0.24f, r * 0.36f) }
         }
         oval(body, cx - w, cy - h, w * 2, h * 2)
         clipPath(Path().apply { addOval(Rect(cx - w, cy - h, cx + w, cy + h)) }) { drawPattern(look.pattern, cx, cy, w, h, r, body, spin) }

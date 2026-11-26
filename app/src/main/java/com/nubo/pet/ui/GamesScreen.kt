@@ -1,6 +1,18 @@
 package com.nubo.pet.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,7 +65,7 @@ fun GamesScreen(vm: PetViewModel, goChat: () -> Unit) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             // mini Nubo que reacciona a lo que eliges
             Box(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(26.dp))) {
-                SceneBackground(vm.look.scene, vm.level, Modifier.fillMaxSize())
+                SceneBackground(vm.look.scene, vm.level, Modifier.fillMaxSize()) { vm.sensors.tiltX.floatValue }
                 Creature(vm.look, vm.mood, vm.level, Modifier.fillMaxSize(), onTap = vm::pet, onDoubleTap = vm::jump, onLongPress = vm::hug, onStroke = vm::stroke)
                 vm.lastPetMessage?.let {
                     Surface(Modifier.align(Alignment.TopCenter).padding(8.dp), shape = RoundedCornerShape(14.dp), color = Color.White.copy(alpha = 0.92f)) {
@@ -119,13 +131,18 @@ fun GamesScreen(vm: PetViewModel, goChat: () -> Unit) {
 
 @Composable
 private fun Tile(emoji: String, name: String, sub: String, enabled: Boolean, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(0.35f, 500f), label = "tile")
+    val wobble = rememberInfiniteTransition(label = "w").animateFloat(-2f, 2f, infiniteRepeatable(tween(1600 + (emoji.hashCode() and 511)), RepeatMode.Reverse), label = "r")
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.width(104.dp).alpha(if (enabled) 1f else 0.45f).clip(RoundedCornerShape(18.dp)).clickable(enabled = enabled, onClick = onClick),
+        modifier = Modifier.width(104.dp).graphicsLayer { scaleX = scale; scaleY = scale }.alpha(if (enabled) 1f else 0.45f)
+            .clip(RoundedCornerShape(18.dp)).clickable(interactionSource = src, indication = LocalIndication.current, enabled = enabled, onClick = onClick),
     ) {
         Column(Modifier.padding(vertical = 12.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(emoji, fontSize = 32.sp)
+            Text(emoji, fontSize = 32.sp, modifier = Modifier.graphicsLayer { rotationZ = if (enabled) wobble.value * 3 else 0f })
             Text(name, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 2)
             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
         }

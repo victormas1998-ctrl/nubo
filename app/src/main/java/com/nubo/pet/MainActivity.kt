@@ -16,6 +16,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -109,12 +117,21 @@ fun App(vm: PetViewModel, askNotifications: () -> Unit) {
         }
     }) { pad ->
         Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).imePadding()) {
-            when (tab) {
-                0 -> HomeScreen(vm)
-                1 -> GamesScreen(vm) { tab = 0 }
-                2 -> KnowScreen(vm) { tab = 0 }
-                3 -> MapScreen(vm)
-                else -> StyleScreen(vm)
+            AnimatedContent(
+                targetState = tab, label = "tabs",
+                transitionSpec = {
+                    val dir = if (targetState > initialState) 1 else -1
+                    (slideInHorizontally(spring(0.85f, 380f)) { it / 4 * dir } + fadeIn(tween(220))) togetherWith
+                        (slideOutHorizontally(tween(200)) { -it / 4 * dir } + fadeOut(tween(160)))
+                },
+            ) { t ->
+                when (t) {
+                    0 -> HomeScreen(vm)
+                    1 -> GamesScreen(vm) { tab = 0 }
+                    2 -> KnowScreen(vm) { tab = 0 }
+                    3 -> MapScreen(vm)
+                    else -> StyleScreen(vm)
+                }
             }
         }
     }

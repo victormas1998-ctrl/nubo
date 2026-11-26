@@ -58,6 +58,9 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     var target by mutableStateOf<Place?>(null)
     var llmReady by mutableStateOf(false); private set
     var llmBusy by mutableStateOf(false); private set
+    /** Progreso de descarga del cerebro (0..1) o null si no se está descargando. */
+    var brainDownload by mutableStateOf<Float?>(null); private set
+    val brainName get() = llm.modelName
     var voiceOn by mutableStateOf(mem.voice); private set
     var claudeOn by mutableStateOf(claude.configured); private set
     var overlayOn by mutableStateOf(false); private set
@@ -67,6 +70,8 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     var chatty by mutableIntStateOf(mem.chatty); private set
     var theme by mutableIntStateOf(mem.theme); private set
     var wander by mutableStateOf(mem.wander); private set
+    var voicePreset by mutableIntStateOf(mem.voicePreset); private set
+    var voiceName by mutableStateOf(mem.voiceName); private set
     /** Cambia cuando cambia lo aprendido, para refrescar la pestaña «Saber». */
     var memVersion by mutableIntStateOf(0); private set
     private var autoStarted = false
@@ -122,6 +127,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         brain.askClaude = { q, c -> claude.ask(q, c, look.name) }
         tracker.onUpdate = ::onLocation
         viewModelScope.launch { if (llm.modelFile.exists()) { llmBusy = true; llmReady = llm.load(); llmBusy = false } }
+        if (llm.downloadId >= 0) watchDownload()
         viewModelScope.launch {
             sensors.shakes.collect {
                 react(Mood.DIZZY, 2500)
@@ -314,6 +320,18 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         if (on && !Settings.canDrawOverlays(ctx)) { skipLeave = true; events.tryEmit(UiEvent.OpenUri("package:${ctx.packageName}", OVERLAY_SETTINGS)); return }
         autoOverlay = on; mem.autoOverlay = on; save()
     }
+    fun changeVoice(preset: Int = voicePreset, name: String = voiceName) {
+        voicePreset = preset; voiceName = name; mem.voicePreset = preset; mem.voiceName = name
+        if (voice == null) voice = Voice(getApplication(), preset, name) else voice?.configure(preset, name)
+        save()
+    }
+    fun voices(): List<Pair<String, String>> { if (voice == null) voice = Voice(getApplication(), voicePreset, voiceName); return voice?.spanishVoices().orEmpty() }
+    fun testVoice() {
+        if (voice == null) voice = Voice(getApplication(), voicePreset, voiceName)
+        voice?.say(listOf("¡Hola! Soy ${look.name}, tu ajolote de bolsillo.", "¿Te gusta mi nueva voz? ¡A mí me encanta!", "Glu glu, ¡qué bien suena esto!").random())
+    }
+    val voiceReady get() = voice?.ready == true
+
     fun changeChatty(v: Int) { chatty = v; mem.chatty = v; save() }
     fun changeTheme(v: Int) { theme = v; mem.theme = v; save() }
     fun changeWander(v: Boolean) { wander = v; mem.wander = v; save() }
@@ -379,7 +397,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------- ajustes ----------------
     fun setVoice(on: Boolean) {
         voiceOn = on; mem.voice = on
-        if (on && voice == null) voice = Voice(getApplication())
+        if (on && voice == null) voice = Voice(getApplication(), mem.voicePreset, mem.voiceName)
         if (!on) voice?.stop()
         save()
     }
@@ -456,7 +474,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         foreground = fg
         if (fg) {
             sensors.start(); sensors.setCompass(mapVisible); tracker.start(mapVisible)
-            if (voiceOn && voice == null) voice = Voice(getApplication())
+            if (voiceOn && voice == null) voice = Voice(getApplication(), mem.voicePreset, mem.voiceName)
             skipLeave = false; onReturningToApp(); checkStreak(); syncOverlay()
         } else {
             sensors.stop(); tracker.stop(); voice?.stop(); save()
@@ -523,6 +541,32 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         llmBusy = false
         if (llmReady) { say("¡¡Cerebro instalado!! Ahora puedo pensar sin internet 🤯⚡", Mood.EXCITED); gainXp(20); unlock("brain") }
         else say("Uy, ese archivo no me sirve 😵 Necesito un modelo .task de MediaPipe (por ejemplo Gemma 3 1B).", Mood.SAD)
+    }
+
+    /** Descarga automática de un cerebro (gratis, sin claves). Sigue aunque cierres la app. */
+    fun downloadBrain(m: BrainModel, wifiOnly: Boolean) {
+        runCatching { llm.startDownload(m, wifiOnly) }.onFailure { say("No he podido empezar la descarga 😵 ¿Hay conexión?", Mood.SAD); return }
+        say("📥 ¡Descargando mi ${m.title.drop(2).lowercase()}! (${m.sizeMb} MB${if (wifiOnly) ", solo con WiFi" else ""}). Puedes seguir usando la app.", Mood.EXCITED)
+        watchDownload()
+    }
+
+    fun cancelBrainDownload() { llm.cancelDownload(); brainDownload = null }
+
+    private fun watchDownload() = viewModelScope.launch {
+        while (true) {
+            val p = withContext(Dispatchers.IO) { llm.progress() }
+            if (p == null) { brainDownload = null; return@launch }
+            if (p < 0f) { brainDownload = null; llm.cancelDownload(); say("La descarga del cerebro ha fallado 😢 Inténtalo otra vez con buena conexión.", Mood.SAD); return@launch }
+            brainDownload = p
+            if (p >= 1f) {
+                llmBusy = true; brainDownload = null
+                llmReady = llm.finishDownload(); llmBusy = false
+                if (llmReady) { say("🧠⚡ ¡¡Cerebro nuevo instalado!! Ahora puedo pensar casi cualquier cosa SIN internet. ¡Pregúntame lo que quieras!", Mood.EXCITED); fx.tryEmit(Fx.CONFETTI); gainXp(20); unlock("brain") }
+                else say("Se descargó, pero no consigo cargarlo 😵 Puede que tu móvil no tenga memoria suficiente; prueba el cerebro rápido.", Mood.SAD)
+                return@launch
+            }
+            delay(1500)
+        }
     }
 
     fun removeModel() { llm.remove(); llmReady = false }

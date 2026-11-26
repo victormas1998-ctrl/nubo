@@ -616,7 +616,7 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
             if (known.isNotBlank()) append("Cosas que te ha enseñado tu humano:\n$known\n")
             if (hist.isNotBlank()) append("Conversación reciente:\n$hist\n")
         }
-        val out = llm.ask("<start_of_turn>user\n$sys\nMensaje: $raw<end_of_turn>\n<start_of_turn>model\n") ?: return null
+        val out = llm.ask(llm.format(sys, "Mensaje: $raw")) ?: return null
         val clean = Safety.clean(out).ifBlank { return null }
         return Reply(clean, Mood.HAPPY, 3)
     }

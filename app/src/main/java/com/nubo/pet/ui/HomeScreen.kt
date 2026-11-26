@@ -61,6 +61,15 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import kotlin.math.abs
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import kotlin.random.Random
 
 @Composable
@@ -84,7 +93,7 @@ fun HomeScreen(vm: PetViewModel) {
                 Modifier.fillMaxWidth().weight(0.46f).padding(horizontal = 10.dp).clip(RoundedCornerShape(28.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                SceneBackground(vm.look.scene, vm.level, Modifier.fillMaxSize())
+                SceneBackground(vm.look.scene, vm.level, Modifier.fillMaxSize()) { vm.sensors.tiltX.floatValue }
                 WanderingNubo(vm, Modifier.fillMaxSize())
                 SpeechBubble(bubble, Modifier.align(Alignment.TopCenter).padding(10.dp))
                 if (vm.thinking) Surface(Modifier.align(Alignment.BottomCenter).padding(8.dp), shape = RoundedCornerShape(12.dp), color = Color.Black.copy(alpha = 0.35f)) {
@@ -98,7 +107,7 @@ fun HomeScreen(vm: PetViewModel) {
             ) {
                 items(count = vm.messages.size) { i ->
                     val m = vm.messages[vm.messages.size - 1 - i]
-                    Bubble(m.text, m.fromPet, vm.look.color)
+                    Box(Modifier.animateItem()) { Bubble(m.text, m.fromPet, vm.look.color) }
                 }
             }
             LazyRow(contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -121,7 +130,8 @@ fun HomeScreen(vm: PetViewModel) {
                     keyboardActions = KeyboardActions(onSend = { vm.send(input); input = "" }),
                 )
                 Spacer(Modifier.size(6.dp))
-                if (input.isBlank()) FilledIconButton(onClick = {
+                val pulse = rememberInfiniteTransition(label = "mic").animateFloat(1f, 1.12f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "p")
+                if (input.isBlank()) FilledIconButton(modifier = Modifier.graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }, onClick = {
                     runCatching {
                         vm.internalNavigation()
                         mic.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -188,7 +198,16 @@ private fun SpeechBubble(text: String?, modifier: Modifier) {
 private fun StatsBar(vm: PetViewModel) {
     val lvl = vm.level
     val from = xpForLevel(lvl); val to = xpForLevel(lvl + 1)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    val shift = rememberInfiniteTransition(label = "hdr").animateFloat(0f, 1f, infiniteRepeatable(tween(6000, easing = LinearEasing), RepeatMode.Reverse), label = "g")
+    val base = Color(vm.look.color)
+    Column(
+        Modifier.fillMaxWidth().drawBehind {
+            drawRect(Brush.linearGradient(
+                listOf(base.copy(alpha = 0.28f), Color(0xFFB9A6FF).copy(alpha = 0.18f), base.copy(alpha = 0.10f)),
+                start = Offset(size.width * shift.value, 0f), end = Offset(size.width * (1 - shift.value), size.height),
+            ))
+        }.padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(vm.look.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Spacer(Modifier.size(8.dp))
@@ -210,9 +229,10 @@ private fun StatsBar(vm: PetViewModel) {
 
 @Composable
 private fun Meter(icon: String, v: Float, c: Color, modifier: Modifier) {
+    val anim by animateFloatAsState(v.coerceIn(0f, 1f), spring(0.6f, 80f), label = "m")
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(icon); Spacer(Modifier.size(4.dp))
-        LinearProgressIndicator(progress = { v.coerceIn(0f, 1f) }, color = c, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)))
+        LinearProgressIndicator(progress = { anim }, color = c, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)))
     }
 }
 

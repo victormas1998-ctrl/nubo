@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -22,9 +23,10 @@ import kotlin.math.sin
 
 /** Fondo animado independiente, para que Nubo pueda pasear por encima. El suelo coincide con el de [Creature]. */
 @Composable
-fun SceneBackground(scene: Int, level: Int, modifier: Modifier = Modifier) {
+fun SceneBackground(scene: Int, level: Int, modifier: Modifier = Modifier, tilt: () -> Float = { 0f }) {
     val clock = rememberInfiniteTransition(label = "scene").animateFloat(0f, 600f, infiniteRepeatable(tween(600_000, easing = LinearEasing)), label = "t")
-    Canvas(modifier) {
+    // paralaje: al inclinar el móvil, el fondo se desplaza un poco al contrario que Nubo
+    Canvas(modifier.graphicsLayer { scaleX = 1.08f; scaleY = 1.08f; translationX = -tilt() * size.width * 0.035f }) {
         val stage = when { level >= 6 -> 1f; level >= 3 -> 0.9f; else -> 0.78f }
         val r = size.minDimension * 0.30f * stage
         drawScene(scene, java.time.LocalTime.now().hour, clock.value, center.y + r)

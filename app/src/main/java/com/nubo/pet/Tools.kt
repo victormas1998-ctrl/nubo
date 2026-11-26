@@ -75,15 +75,50 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 }
 
-/** Voz sin conexión del propio Android (descarga la voz en español una vez en Ajustes si no la tienes). */
-class Voice(ctx: Context) : TextToSpeech.OnInitListener {
+/** Estilos de voz: nombre, tono, velocidad. */
+object VoicePresets {
+    val all = listOf(
+        Triple("🦎 Ajolote", 1.7f, 1.1f),
+        Triple("🐿️ Ardilla", 2.0f, 1.35f),
+        Triple("🧒 Peque", 1.35f, 1.05f),
+        Triple("🙂 Natural", 1.0f, 1.0f),
+        Triple("🐻 Osito grave", 0.7f, 0.92f),
+        Triple("🤖 Robot", 0.55f, 0.85f),
+        Triple("😴 Susurro", 1.1f, 0.75f),
+        Triple("⚡ Rápido", 1.2f, 1.6f),
+    )
+}
+
+/**
+ * Voz del propio Android (sin conexión si la voz está descargada). Permite elegir entre todas las voces
+ * en español instaladas en el móvil y un estilo (tono + velocidad).
+ */
+class Voice(ctx: Context, private var preset: Int = 0, private var voiceName: String = "") : TextToSpeech.OnInitListener {
     private val tts = TextToSpeech(ctx.applicationContext, this)
-    private var ready = false
+    var ready = false; private set
+
     override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            tts.language = Locale("es", "ES"); tts.setPitch(1.6f); tts.setSpeechRate(1.08f); ready = true
-        }
+        if (status == TextToSpeech.SUCCESS) { tts.language = Locale("es", "ES"); ready = true; apply() }
     }
+
+    /** Voces en español instaladas: (id interno, nombre legible). */
+    fun spanishVoices(): List<Pair<String, String>> = runCatching {
+        tts.voices.orEmpty().filter { it.locale.language == "es" }
+            .sortedWith(compareBy({ it.isNetworkConnectionRequired }, { it.locale.country != "ES" }, { it.name }))
+            .mapIndexed { i, v ->
+                val country = when (v.locale.country) { "ES" -> "España"; "MX" -> "México"; "US" -> "EE. UU."; "AR" -> "Argentina"; "CO" -> "Colombia"; "" -> "Español"; else -> v.locale.country }
+                v.name to "Voz ${i + 1} · $country" + (if (v.isNetworkConnectionRequired) " 🌐" else "") + (if (v.quality >= 400) " ✨" else "")
+            }
+    }.getOrDefault(emptyList())
+
+    fun configure(preset: Int, voiceName: String) { this.preset = preset; this.voiceName = voiceName; if (ready) apply() }
+
+    private fun apply() {
+        val p = VoicePresets.all.getOrElse(preset) { VoicePresets.all[0] }
+        tts.setPitch(p.second); tts.setSpeechRate(p.third)
+        if (voiceName.isNotBlank()) tts.voices?.firstOrNull { it.name == voiceName }?.let { tts.voice = it }
+    }
+
     fun say(text: String) {
         if (!ready) return
         val clean = text.replace(Regex("[\\p{So}\\p{Cn}\\uFE0F\\u200D]"), "").replace("•", ",").trim()

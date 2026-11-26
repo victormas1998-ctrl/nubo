@@ -33,6 +33,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -119,9 +120,7 @@ fun StyleScreen(vm: PetViewModel) {
         SettingCard("🐾 Paseo por tu pantalla (siempre)", vm.overlayOn, { vm.setOverlay(it) },
             "${look.name} sale de la app y pasea por encima de lo que estés usando. Arrástralo, suéltalo para que caiga, tócalo… " +
                 "y caza las galletas que aparecen para darle de comer. Mantenlo pulsado para que vuelva a casa.")
-        SettingCard("🔊 Voz", vm.voiceOn, { vm.setVoice(it) },
-            "Lee en voz alta lo que dice, con la voz del propio Android (funciona sin conexión si tienes la voz en español descargada). " +
-                "Con el 🎤 del chat puedes hablarle.")
+        VoiceCard(vm)
 
         // ---- ayuda de Claude
         Card(Modifier.fillMaxWidth()) {
@@ -129,7 +128,7 @@ fun StyleScreen(vm: PetViewModel) {
                 Text("🤝 Ayuda de Claude (con internet)", fontWeight = FontWeight.Bold)
                 Text(if (vm.claudeOn) "Conectado ✅ Cuando ${look.name} no sepa algo y haya internet, me lo preguntará y lo guardará para responder después sin conexión. " +
                     "También puedes decirle «pregúntale a Claude …»."
-                else "Opcional. Pega una clave de API de Anthropic (console.anthropic.com). Cada pregunta cuesta una fracción de céntimo. La clave solo se guarda en tu móvil.",
+                else "Opcional y de pago por uso. Crea TU propia clave en console.anthropic.com → API Keys (necesita añadir saldo; cada pregunta cuesta una fracción de céntimo) y pégala aquí. La clave solo se guarda en tu móvil. Si no quieres pagar nada, usa el «Cerebro IA» de abajo: es gratis y funciona sin internet.",
                     style = MaterialTheme.typography.bodySmall)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(key, { key = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("sk-ant-…") },
@@ -142,24 +141,7 @@ fun StyleScreen(vm: PetViewModel) {
         }
 
         // ---- cerebro local
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("🧠 Cerebro IA sin conexión", fontWeight = FontWeight.Bold)
-                Text(
-                    when {
-                        vm.llmBusy -> "Cargando cerebro…"
-                        vm.llmReady -> "Activado. ${look.name} puede responder casi cualquier pregunta sin internet ⚡"
-                        else -> "Opcional. Ya trae de serie una enciclopedia con ${vm.knowledgeCount} temas. Para responder a CUALQUIER cosa sin internet, " +
-                            "descarga una vez (con WiFi) un modelo .task de MediaPipe, p. ej. «Gemma 3 1B int4» (~550 MB) de Kaggle o Hugging Face, e impórtalo. " +
-                            "Recomendado: 6 GB de RAM o más."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                if (vm.llmBusy) CircularProgressIndicator(Modifier.size(28.dp))
-                else if (vm.llmReady) OutlinedButton(onClick = vm::removeModel) { Text("Quitar modelo") }
-                else Button(onClick = { vm.internalNavigation(); picker.launch(arrayOf("*/*")) }) { Text("Importar modelo (.task)") }
-            }
-        }
+        BrainCard(vm) { vm.internalNavigation(); picker.launch(arrayOf("*/*")) }
 
         // ---- logros
         Section("🏆 Logros  ${vm.achievements.size}/${Achievements.all.size}")
@@ -205,6 +187,95 @@ private fun Chooser(title: String, options: List<Pair<String, Int>>, selected: I
         options.forEachIndexed { i, (n, need) ->
             val ok = level >= need
             FilterChip(selected = selected == i, enabled = ok, onClick = { onPick(i) }, label = { Text(if (ok) n else "🔒 $n · Nv $need") })
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun VoiceCard(vm: PetViewModel) {
+    var showList by remember { mutableStateOf(false) }
+    var voices by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("🔊 Voz", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Switch(checked = vm.voiceOn, onCheckedChange = { vm.setVoice(it) })
+            }
+            Text("Estilo de voz", style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                com.nubo.pet.VoicePresets.all.forEachIndexed { i, p ->
+                    FilterChip(selected = vm.voicePreset == i, onClick = { vm.changeVoice(preset = i); vm.testVoice() }, label = { Text(p.first) })
+                }
+            }
+            Text("Voz del móvil", style = MaterialTheme.typography.labelLarge)
+            OutlinedButton(onClick = { voices = vm.voices(); showList = !showList }, modifier = Modifier.fillMaxWidth()) {
+                Text(voices.firstOrNull { it.first == vm.voiceName }?.second ?: if (vm.voiceName.isBlank()) "Predeterminada ▾" else "Voz elegida ▾")
+            }
+            if (showList) {
+                if (voices.isEmpty()) Text("Cargando voces… toca otra vez en un segundo. Si no aparece ninguna, instala voces en español abajo.",
+                    style = MaterialTheme.typography.bodySmall)
+                Column {
+                    (listOf("" to "Predeterminada") + voices).forEach { (id, label) ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { vm.changeVoice(name = id); vm.testVoice() }.padding(vertical = 8.dp, horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (vm.voiceName == id) "🔘" else "⚪"); Spacer(Modifier.width(8.dp)); Text(label)
+                        }
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { vm.testVoice() }) { Text("▶ Probar") }
+                TextButton(onClick = {
+                    vm.internalNavigation()
+                    runCatching { ctx.startActivity(android.content.Intent("com.android.settings.TTS_SETTINGS").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }) { Text("Instalar más voces") }
+            }
+            Text("✨ = alta calidad · 🌐 = necesita internet. Con el 🎤 del chat puedes hablarle.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+        }
+    }
+}
+
+@Composable
+private fun BrainCard(vm: PetViewModel, onImport: () -> Unit) {
+    var pick by remember { mutableStateOf(0) }
+    var wifiOnly by remember { mutableStateOf(true) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("🧠 Cerebro IA sin conexión (gratis)", fontWeight = FontWeight.Bold)
+            val dl = vm.brainDownload
+            when {
+                vm.llmBusy -> { Text("Cargando cerebro…", style = MaterialTheme.typography.bodySmall); CircularProgressIndicator(Modifier.size(28.dp)) }
+                dl != null -> {
+                    Text("Descargando… ${(dl * 100).toInt()} %", style = MaterialTheme.typography.bodySmall)
+                    LinearProgressIndicator(progress = { dl }, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)))
+                    Text("Puedes salir de la app: sigue descargando y se instala solo al terminar.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                    TextButton(onClick = vm::cancelBrainDownload) { Text("Cancelar", color = MaterialTheme.colorScheme.error) }
+                }
+                vm.llmReady -> {
+                    Text("✅ Activado: ${vm.brainName}. ${vm.look.name} puede responder casi cualquier pregunta sin internet ⚡", style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = vm::removeModel) { Text("Quitar cerebro") }
+                }
+                else -> {
+                    Text("${vm.look.name} ya sabe ${vm.knowledgeCount} temas de serie. Con un cerebro IA podrá responder a CUALQUIER cosa sin internet. Se descarga una vez y ya está.",
+                        style = MaterialTheme.typography.bodySmall)
+                    com.nubo.pet.BrainModels.all.forEachIndexed { i, m ->
+                        Surface(shape = RoundedCornerShape(14.dp), color = if (pick == i) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { pick = i }) {
+                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (pick == i) "🔘" else "⚪"); Spacer(Modifier.width(10.dp))
+                                Column { Text(m.title, fontWeight = FontWeight.Bold); Text(m.desc, style = MaterialTheme.typography.bodySmall) }
+                            }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Descargar solo con WiFi", Modifier.weight(1f)); Switch(checked = wifiOnly, onCheckedChange = { wifiOnly = it })
+                    }
+                    Button(onClick = { vm.downloadBrain(com.nubo.pet.BrainModels.all[pick], wifiOnly) }, modifier = Modifier.fillMaxWidth()) { Text("📥 Descargar cerebro") }
+                    TextButton(onClick = onImport) { Text("…o importar un archivo .task que ya tengas") }
+                }
+            }
         }
     }
 }
