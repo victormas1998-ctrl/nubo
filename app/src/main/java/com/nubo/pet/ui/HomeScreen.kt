@@ -168,7 +168,17 @@ private fun WanderingNubo(vm: PetViewModel, modifier: Modifier) {
     var walking by remember { mutableStateOf(false) }
     var facingRight by remember { mutableStateOf(false) }
     var widthPx by remember { mutableFloatStateOf(0f) }
+    var heightPx by remember { mutableFloatStateOf(0f) }
+    // entrada: sube desde abajo, se asoma… y salta al escenario
+    val enter = remember { Animatable(1f) }
+    LaunchedEffect(Unit) {
+        enter.animateTo(0.42f, tween(650, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        delay(650)
+        enter.animateTo(-0.12f, tween(260))
+        enter.animateTo(0f, spring(0.35f, 260f))
+    }
     LaunchedEffect(vm.wander) {
+        delay(1800)
         if (!vm.wander) { walking = false; x.animateTo(0f, tween(600)); return@LaunchedEffect }
         while (true) {
             delay(Random.nextLong(2500, 6500))
@@ -184,8 +194,9 @@ private fun WanderingNubo(vm: PetViewModel, modifier: Modifier) {
     Creature(
         look = vm.look, mood = vm.mood, level = vm.level, walking = walking,
         // la cola se dibuja a la derecha: sin voltear, Nubo mira a la izquierda
-        modifier = modifier.onSizeChanged { widthPx = it.width.toFloat() }.graphicsLayer {
+        modifier = modifier.onSizeChanged { widthPx = it.width.toFloat(); heightPx = it.height.toFloat() }.graphicsLayer {
             translationX = x.value * widthPx * 0.3f
+            translationY = enter.value * heightPx * 0.75f
             scaleX = if (facingRight) -1f else 1f
         },
         tiltX = { vm.sensors.tiltX.floatValue * (if (facingRight) -1f else 1f) }, tiltY = { vm.sensors.tiltY.floatValue },

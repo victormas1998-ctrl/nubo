@@ -24,7 +24,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -88,6 +91,11 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     private var walking by mutableStateOf(false)
     private var facingRight by mutableStateOf(false)
     private var bubble by mutableStateOf<String?>(null)
+    // animaciones de trepar y aparecer
+    private var rotationDeg by mutableFloatStateOf(0f)   // 0 suelo, -90 pared derecha, 180 techo, 90 pared izquierda
+    private var appearScale by mutableFloatStateOf(1f)
+    private var thread by mutableFloatStateOf(0f)        // hilo de araña al bajar desde arriba
+    private var portal by mutableFloatStateOf(0f)        // portal de agua bajo sus pies
     private var dragging = false
     private var watching: NowPlaying? = null
     private var lastMediaKey = ""
@@ -99,8 +107,8 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     private fun dp(v: Int) = (v * dens).toInt()
     private val screenW get() = resources.displayMetrics.widthPixels
     private val screenH get() = resources.displayMetrics.heightPixels
-    private val petW get() = dp(120)
-    private val petH get() = dp(150)
+    private val petW get() = dp(140)
+    private val petH get() = dp(160)
     private val groundY get() = screenH - petH - dp(90)
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -124,7 +132,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         petParams = params(petW, petH).apply { x = screenW - petW - dp(12); y = groundY }
         petView = compose { PetContent() }.also { wm.addView(it, petParams) }
         registry.currentState = Lifecycle.State.RESUMED
-        say("¡Hola! Voy a dar un paseo por tu pantalla 🐾", Mood.EXCITED)
+        entrance()
         scope.launch { life() }
         scope.launch { watchMedia() }
     }
@@ -140,34 +148,70 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     // ------------------------------------------------------------ interfaz
     @androidx.compose.runtime.Composable
     private fun PetContent() {
-        Column(
+        Box(
             Modifier.fillMaxSize().pointerInput(Unit) {
                 detectDragGestures(
-                    onDragStart = { dragging = true; busy?.cancel(); walking = false; mood = Mood.DIZZY },
+                    onDragStart = { dragging = true; busy?.cancel(); walking = false; thread = 0f; mood = Mood.DIZZY },
                     onDragEnd = { dragging = false; fall() },
                     onDragCancel = { dragging = false; fall() },
                 ) { change, d ->
                     change.consume()
-                    petParams.x = (petParams.x + d.x.toInt()).coerceIn(0, screenW - petW)
-                    petParams.y = (petParams.y + d.y.toInt()).coerceIn(0, screenH - petH)
+                    petParams.x = (petParams.x + d.x.toInt()).coerceIn(-dp(20), screenW - petW + dp(20))
+                    petParams.y = (petParams.y + d.y.toInt()).coerceIn(-dp(30), screenH - petH)
                     update()
                 }
             },
-            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(Modifier.height(dp2(44)), contentAlignment = Alignment.BottomCenter) {
-                bubble?.let {
-                    Text(
-                        it, fontSize = 11.sp, lineHeight = 13.sp, color = Color(0xFF2B2440), textAlign = TextAlign.Center, maxLines = 3,
-                        modifier = Modifier.background(Color.White, RoundedCornerShape(12.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
+            // hilo y portal, detrás de Nubo
+            Canvas(Modifier.fillMaxSize()) {
+                val cx = size.width / 2
+                if (thread > 0f) drawLine(Color.White.copy(alpha = 0.85f), Offset(cx, 0f), Offset(cx, 44.dp.toPx() + 14.dp.toPx()), 2.dp.toPx())
+                if (portal > 0f) {
+                    val fy = 150.dp.toPx(); val w = size.width * 0.48f * portal
+                    drawOval(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0xFF1B3A8A), Color(0xFF3FA9F5), Color(0x003FA9F5)), Offset(cx, fy), w),
+                        Offset(cx - w, fy - w * 0.22f), androidx.compose.ui.geometry.Size(w * 2, w * 0.44f))
+                    drawOval(Color.White.copy(alpha = 0.6f * portal), Offset(cx - w * 0.8f, fy - w * 0.17f), androidx.compose.ui.geometry.Size(w * 1.6f, w * 0.34f),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
                 }
             }
-            Creature(
-                look = look, mood = mood, level = level, walking = walking,
-                modifier = Modifier.size(dp2(100)).graphicsLayer { scaleX = if (facingRight) -1f else 1f },
-                onTap = { tap() }, onDoubleTap = { openApp() }, onLongPress = { goHome() },
-            )
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.height(dp2(44)), contentAlignment = Alignment.BottomCenter) {
+                    bubble?.let {
+                        Text(
+                            it, fontSize = 11.sp, lineHeight = 13.sp, color = Color(0xFF2B2440), textAlign = TextAlign.Center, maxLines = 3,
+                            modifier = Modifier.background(Color.White, RoundedCornerShape(12.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                Creature(
+                    look = look, mood = mood, level = level, walking = walking,
+                    modifier = Modifier.size(dp2(110)).graphicsLayer {
+                        rotationZ = rotationDeg
+                        scaleX = (if (facingRight) -1f else 1f) * appearScale; scaleY = appearScale
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, if (appearScale < 1f) 1f else 0.5f)
+                    },
+                    onTap = { tap() }, onDoubleTap = { openApp() }, onLongPress = { goHome() },
+                )
+            }
+        }
+    }
+
+    /** Ondas de agua por TODA la pantalla, como si la pantalla se moviera al aparecer Nubo. */
+    @androidx.compose.runtime.Composable
+    private fun RippleFx(cx: Float, cy: Float) {
+        val a = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+        androidx.compose.runtime.LaunchedEffect(Unit) { a.animateTo(1f, androidx.compose.animation.core.tween(1400)) }
+        Canvas(Modifier.fillMaxSize()) {
+            for (k in 0..3) {
+                val t = ((a.value - k * 0.14f) / 0.86f).coerceIn(0f, 1f); if (t <= 0f || t >= 1f) continue
+                drawCircle(Color(0xFF8FDBFF).copy(alpha = (1 - t) * 0.55f), t * size.maxDimension * 0.7f, Offset(cx, cy),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke((1 - t) * 14.dp.toPx() + 1.dp.toPx()))
+            }
+            for (i in 0 until 10) { // gotitas
+                val ang = i * 0.628f; val d = a.value * 160.dp.toPx(); val up = 4 * a.value * (1 - a.value) * 120.dp.toPx()
+                drawCircle(Color(0xCCBFEFFF).copy(alpha = (1 - a.value).coerceIn(0f, 1f)), 5.dp.toPx(),
+                    Offset(cx + kotlin.math.cos(ang) * d, cy - up + kotlin.math.sin(ang) * d * 0.25f))
+            }
         }
     }
 
@@ -190,7 +234,8 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             }
             if (snackView == null && now > nextSnack) { spawnSnack(); nextSnack = now + Random.nextLong(25_000, 60_000); continue }
             when (Random.nextInt(10)) {
-                in 0..5 -> walkTo(Random.nextInt(0, screenW - petW))
+                in 0..3 -> walkTo(Random.nextInt(0, screenW - petW))
+                4, 5 -> climbTour()
                 6, 7 -> say(randomLine(), Mood.HAPPY)
                 8 -> { mood = Mood.SLEEPY; delay(4000); mood = Mood.HAPPY }
                 else -> { mood = Mood.CURIOUS; say("👀", Mood.CURIOUS) }
@@ -227,6 +272,116 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         p.edit().putString("watched", trimmed.toString()).putInt("xp", p.getInt("xp", 0) + 1).apply()
     }
 
+    // ------------------------------------------------------------ animaciones
+    private suspend fun tween(ms: Long, ease: (Float) -> Float = { it }, f: (Float) -> Unit) {
+        val start = android.os.SystemClock.uptimeMillis()
+        while (true) {
+            val t = ((android.os.SystemClock.uptimeMillis() - start) / ms.toFloat()).coerceAtMost(1f)
+            f(ease(t)); if (t >= 1f) break; delay(16)
+        }
+    }
+    private val easeOut: (Float) -> Float = { 1 - (1 - it) * (1 - it) }
+    private val overshoot: (Float) -> Float = { t -> val c = 1.7f; 1 + (c + 1) * (t - 1) * (t - 1) * (t - 1) + c * (t - 1) * (t - 1) }
+
+    private suspend fun moveTo(tx: Int, ty: Int, speedDp: Int = 75, ease: (Float) -> Float = { it }) {
+        val sx = petParams.x; val sy = petParams.y
+        val dist = kotlin.math.hypot((tx - sx).toFloat(), (ty - sy).toFloat())
+        tween((dist / dp(speedDp) * 1000).toLong().coerceAtLeast(150), ease) { t ->
+            petParams.x = (sx + (tx - sx) * t).toInt(); petParams.y = (sy + (ty - sy) * t).toInt(); update()
+        }
+    }
+
+    private suspend fun turnTo(deg: Float, tx: Int, ty: Int, ms: Long = 380) {
+        val r0 = rotationDeg; val sx = petParams.x; val sy = petParams.y
+        tween(ms, easeOut) { t -> rotationDeg = r0 + (deg - r0) * t; petParams.x = (sx + (tx - sx) * t).toInt(); petParams.y = (sy + (ty - sy) * t).toInt(); update() }
+    }
+
+    /** Entrada al aparecer en la pantalla: una de cuatro, al azar. */
+    private fun entrance() {
+        busy?.cancel()
+        busy = scope.launch {
+            when (Random.nextInt(4)) {
+                0 -> { // trepa desde el borde de abajo: se asoma, mira y salta
+                    petParams.x = Random.nextInt(dp(10), screenW - petW - dp(10)); petParams.y = screenH; update()
+                    moveTo(petParams.x, groundY + dp(70), 110, easeOut)
+                    say("👀 ¿Hay alguien?", Mood.CURIOUS); delay(900)
+                    tween(420, overshoot) { t -> petParams.y = (groundY + dp(70) - (dp(70) + dp(45)) * t).toInt(); update() }
+                    say("¡Hop! ¡Ya estoy aquí! 🦎", Mood.EXCITED); fall()
+                }
+                1 -> { // baja colgado de un hilo desde arriba y se suelta
+                    petParams.x = Random.nextInt(dp(10), screenW - petW - dp(10)); petParams.y = -petH; update()
+                    thread = 1f; rotationDeg = 0f
+                    moveTo(petParams.x, (screenH * 0.3f).toInt(), 90, easeOut)
+                    say("¡Holaaa desde arriba! 🕸️", Mood.EXCITED)
+                    repeat(3) { tween(300) { t -> rotationDeg = kotlin.math.sin(t * 6.283f) * 8f } }
+                    delay(400); thread = 0f; say("¡Me suelto! 😆", Mood.EXCITED); fall()
+                }
+                2 -> { // sale de un portal de agua
+                    petParams.x = Random.nextInt(dp(10), screenW - petW - dp(10)); petParams.y = groundY; update()
+                    appearScale = 0f
+                    tween(380, easeOut) { t -> portal = t }
+                    tween(520, overshoot) { t -> appearScale = t.coerceAtLeast(0f) }
+                    say("¡Tachán! ✨", Mood.EXCITED)
+                    tween(380) { t -> portal = 1 - t }
+                }
+                else -> { // salpicón: la pantalla «se mueve» con ondas y salta desde abajo
+                    petParams.x = Random.nextInt(dp(10), screenW - petW - dp(10)); petParams.y = screenH; update()
+                    ripple(petParams.x + petW / 2, groundY + dp(150))
+                    delay(250)
+                    tween(520, easeOut) { t -> petParams.y = (screenH + (groundY - dp(90) - screenH) * t).toInt(); update() }
+                    say("¡SPLASH! 🫧", Mood.EXCITED); fall()
+                }
+            }
+            appearScale = 1f; portal = 0f; thread = 0f
+        }
+    }
+    // (fall() cancela la animación en curso y toma el relevo: por eso «fall» va siempre al final)
+
+    private fun ripple(cx: Int, cy: Int) = runCatching {
+        val p = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.TOP or Gravity.START }
+        val v = compose { RippleFx(cx.toFloat(), cy.toFloat()) }
+        wm.addView(v, p)
+        scope.launch { delay(1600); runCatching { wm.removeView(v) } }
+    }
+
+    /** Trepa por la pared, a veces cruza el techo boca abajo y se deja caer. */
+    private fun climbTour() {
+        busy?.cancel()
+        busy = scope.launch {
+            val right = Random.nextBoolean()
+            val cornerX = if (right) screenW - petW else 0
+            val wallX = if (right) screenW - dp(125) else -dp(15)
+            val wallDeg = if (right) -90f else 90f
+            facingRight = right; walking = true
+            moveTo(cornerX, groundY)
+            walking = false
+            say(listOf("¡A escalar! 🧗", "¿Qué habrá ahí arriba? 👀", "¡Modo lagartija! 🦎").random(), Mood.EXCITED)
+            turnTo(wallDeg, wallX, groundY - dp(50))
+            walking = true
+            val topY = dp(70) + Random.nextInt(0, (screenH * 0.25f).toInt())
+            moveTo(wallX, topY, 60)
+            walking = false
+            if (Random.nextBoolean()) {
+                // al techo, boca abajo
+                turnTo(180f, if (right) screenW - petW - dp(20) else dp(20), -dp(20))
+                walking = true; facingRight = !right
+                moveTo(Random.nextInt(dp(20), screenW - petW - dp(20)), -dp(20), 55)
+                walking = false
+                say(listOf("¡Estoy boca abajo! 🙃", "¡Mira, sin manos! 😎").random(), Mood.EXCITED); delay(1200)
+                say("¡Me suelto! 😆", Mood.EXCITED)
+                fall()
+            } else {
+                delay(800); say("¡Qué vistas! 🏔️", Mood.HAPPY); delay(900)
+                walking = true; moveTo(wallX, groundY - dp(50), 80); walking = false
+                turnTo(0f, cornerX, groundY)
+            }
+        }
+    }
+
     private fun walkTo(targetX: Int, then: (() -> Unit)? = null) {
         busy?.cancel()
         busy = scope.launch {
@@ -248,10 +403,14 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         busy?.cancel()
         busy = scope.launch {
             var v = 0f
+            val r0 = rotationDeg; thread = 0f
             while (petParams.y < groundY) {
+                rotationDeg = r0 * ((groundY - petParams.y).toFloat() / maxOf(1, groundY)).coerceIn(0f, 1f) * 0.6f
                 delay(16); v += dp(2200) * 0.016f
-                petParams.y = (petParams.y + (v * 0.016f).toInt()).coerceAtMost(groundY); update()
+                petParams.y = (petParams.y + (v * 0.016f).toInt()).coerceAtMost(groundY)
+                petParams.x = petParams.x.coerceIn(0, screenW - petW); update()
             }
+            rotationDeg = 0f
             mood = Mood.DIZZY; say(listOf("¡Uiii! 😵", "¡Aterrizaje perfecto! …más o menos", "¡Otra vez, otra vez!").random(), Mood.DIZZY)
             delay(1500); mood = Mood.HAPPY
         }

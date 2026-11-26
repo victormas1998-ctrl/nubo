@@ -129,7 +129,7 @@ fun Creature(
         val r = size.minDimension * 0.30f * stage
         if (showScene) drawScene(look.scene, LocalTime.now().hour, clock.value, center.y + r)
         withTransform({ rotate(twirl.value, center) }) {
-            drawNubo(look, mood, level, breath.value, step.value, spin.value, walking, blink.value, squash.value, hop.value,
+            drawNubo3D(look, mood, level, breath.value, step.value, spin.value, walking, blink.value, squash.value, hop.value,
                 (tiltX() + lookX.value).coerceIn(-1f, 1f), (tiltY() + lookY.value).coerceIn(-1f, 1f), wave.value)
         }
         if (mood == Mood.SLEEPY) {
@@ -213,6 +213,10 @@ fun DrawScope.drawNubo(
         drawAccessory(look.accessory, cx, cy, top, w, h, r, b)
     }
 }
+
+/** Acceso para el modelo 3D (Nubo3D.kt). */
+internal fun DrawScope.drawEarsFor(ears: Int, cx: Float, top: Float, w: Float, h: Float, r: Float, body: Color, b: Float) = drawEars(ears, cx, top, w, h, r, body, b)
+internal fun DrawScope.drawAccessoryFor(acc: Int, cx: Float, cy: Float, top: Float, w: Float, h: Float, r: Float, b: Float) = drawAccessory(acc, cx, cy, top, w, h, r, b)
 
 /** Colita de ajolote que se balancea con la respiración. */
 private fun DrawScope.drawTail(cx: Float, cy: Float, w: Float, h: Float, r: Float, body: Color, b: Float) {

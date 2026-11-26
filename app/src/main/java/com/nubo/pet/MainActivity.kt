@@ -43,6 +43,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -116,7 +118,14 @@ fun App(vm: PetViewModel, askNotifications: () -> Unit) {
             }
         }
     }) { pad ->
-        Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).imePadding()) {
+        // al abrir la app, la pantalla «escala» desde el centro, como si Nubo la abriera
+        val open = remember { androidx.compose.animation.core.Animatable(0f) }
+        LaunchedEffect(Unit) { open.animateTo(1f, androidx.compose.animation.core.spring(0.7f, 180f)) }
+        Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).imePadding().graphicsLayer {
+            val v = open.value
+            scaleX = 0.86f + 0.14f * v; scaleY = 0.86f + 0.14f * v; alpha = v.coerceIn(0f, 1f)
+            rotationX = (1 - v) * 12f; cameraDistance = 12f * density
+        }) {
             AnimatedContent(
                 targetState = tab, label = "tabs",
                 transitionSpec = {
