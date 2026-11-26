@@ -44,6 +44,8 @@ sealed interface PetAction {
     data class Remind(val minutes: Int, val text: String) : PetAction
     data class Torch(val on: Boolean) : PetAction
     data class Open(val tab: Int) : PetAction
+    /** Aprende tu horario: minutos desde medianoche (null = no cambiar). */
+    data class Schedule(val bedMin: Int?, val wakeMin: Int?) : PetAction
     data object Feed : PetAction
     data object Sleep : PetAction
 }
@@ -127,6 +129,8 @@ object Achievements {
         Triple("curious", "Sabelotodo", "Pregúntale 20 cosas de su enciclopedia"),
         Triple("overlay", "Fuera de la caja", "Déjalo pasear por tu pantalla"),
         Triple("snacks", "Cazagalletas", "Atrapa 10 galletas en la pantalla"),
+        Triple("sleep", "Dulces sueños", "Duerme una noche entera con Nubo"),
+        Triple("teacher", "Maestro", "Responde 10 preguntas de Nubo"),
     )
 }
 

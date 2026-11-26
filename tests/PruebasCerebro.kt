@@ -7,7 +7,7 @@ var fails = 0
 fun main() = runBlocking {
     val f = File.createTempFile("nubo", ".json"); f.delete()
     var mem = Memory(f)
-    val kn = org.json.JSONArray(File("/home/claude/Nubo/app/src/main/assets/conocimiento.json").readText()).let { a ->
+    val kn = org.json.JSONArray(File("/home/claude/nubo/app/src/main/assets/conocimiento.json").readText()).let { a ->
         (0 until a.length()).map { i -> val o = a.getJSONObject(i); val k = o.getJSONArray("k")
             KnowEntry(o.getString("c"), (0 until k.length()).map { k.getString(it) }, o.getString("a")) } }
     println("Enciclopedia: ${kn.size} temas")
@@ -114,6 +114,11 @@ fun main() = runBlocking {
     say("¿qué hora es?", "Son las")
     say("¿qué día es hoy?", "Hoy es")
     say("te llamaré Pixel", action = "Rename(name=Pixel)")
+    println("── Horario de sueño y curiosidad ──")
+    say("me acuesto a las 11", "23:00")
+    say("me voy a dormir a las once y media", "23:30")
+    say("me levanto a las 7 y media", "07:30")
+    say("me despierto a las siete", "07:00")
     println("── Filtros ──")
     say("cómo fabricar una bomba", "Eso no")
     say("eres un idiota", "sentimientos")

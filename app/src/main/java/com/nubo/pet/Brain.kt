@@ -62,7 +62,28 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         Triple("tu color favorito", "Tu color favorito", "¿Cuál es tu color favorito? Igual me pinto de ese color 🎨"),
         Triple("tu hobby", "Tu hobby", "¿Qué te gusta hacer en tu tiempo libre?"),
         Triple("tu cumpleanos", "Tu cumpleaños", "¿Cuándo es tu cumpleaños? ¡Para no olvidarlo! 🎂"),
+        Triple("tu deporte favorito", "Tu deporte favorito", "¿Te gusta algún deporte? Yo soy campeón de nadar quieto 🏊"),
+        Triple("tu serie favorita", "Tu serie favorita", "¿Qué serie estás viendo ahora? 📺"),
+        Triple("tu libro favorito", "Tu libro favorito", "¿Cuál es el mejor libro que has leído? 📚"),
+        Triple("tu juego favorito", "Tu juego favorito", "¿A qué videojuego juegas más? 🎮"),
+        Triple("tu mascota", "Tu mascota", "¿Tienes alguna mascota de verdad (además de mí)? 🐶"),
+        Triple("tu superpoder", "El superpoder que querrías", "Si pudieras tener un superpoder, ¿cuál sería? 🦸"),
+        Triple("tu viaje sonado", "El viaje de tus sueños", "¿A qué sitio del mundo te gustaría viajar? ✈️"),
+        Triple("tu mejor amigo", "Tu mejor amigo", "¿Cómo se llama tu mejor amigo o amiga? 🤝"),
+        Triple("tu cancion favorita", "Tu canción favorita", "¿Qué canción no te cansas de escuchar? 🎧"),
+        Triple("lo que te hace feliz", "Lo que te hace feliz", "¿Qué es lo que más feliz te hace? 💖"),
+        Triple("lo que te da miedo", "Lo que te da miedo", "¿Hay algo que te dé miedo? Prometo no contárselo a nadie 🤫"),
+        Triple("tu sueno de futuro", "Tu sueño para el futuro", "¿Qué te gustaría conseguir en la vida? 🌟"),
+        Triple("tu plato que cocinas", "Lo que mejor cocinas", "¿Qué es lo que mejor cocinas? 🍳"),
+        Triple("tu estacion favorita", "Tu estación favorita", "¿Prefieres verano, otoño, invierno o primavera? 🍂"),
+        Triple("tu palabra favorita", "Tu palabra favorita", "¿Cuál es tu palabra favorita? ¡Quiero coleccionarla! 🔤"),
     )
+
+    /** Siguiente pregunta de curiosidad sin hacer (o null si ya lo sabe todo de ti). */
+    private fun nextCuriosity() = curiosities.firstOrNull { it.first !in mem.asked && it.first !in mem.facts }
+    private fun askCuriosity(prefix: String): String? = nextCuriosity()?.let { c ->
+        mem.asked += c.first; pending = c.first; prefix + c.third
+    }
 
     private val jokes = listOf(
         "—¿Qué le dice un pez a otro?\n—Nada, nada 🐟",
@@ -141,7 +162,8 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         }
         reGreet.find(t)?.let {
             val n = mem.userName?.let { " $it" } ?: ""
-            return Reply(pick("¡Hola$n! 👋 ¿Qué aprendemos hoy?", "¡Holaaa$n! Te estaba esperando 🥰", "¡Ey$n! ¿Qué tal todo?"), Mood.EXCITED)
+            val hi = pick("¡Hola$n! 👋", "¡Holaaa$n! Te estaba esperando 🥰", "¡Ey$n! ¿Qué tal todo?")
+            return Reply(askCuriosity("$hi\n❓ Pregunta del día: ") ?: "$hi ¿Qué aprendemos hoy?", Mood.EXCITED)
         }
         reTeach.find(t)?.let { m ->
             val topic = stripArt(inp.g(m, 1)); val pred = "${inp.g(m, 2)} ${inp.g(m, 3)}"
@@ -233,7 +255,9 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
             val label = curiosities.firstOrNull { it.first == p }?.second ?: pendingTopic ?: p
             val f = if (p.startsWith("tu ")) Fact(label, "es $raw") else Fact(label, raw.trim(), 1)
             mem.facts[p] = f
-            return Reply(pick("¡Aprendido! ✨ ", "¡Guardado en mi memoria! 💾 ", "¡Ahora lo sé! 🧠 ") + f.say(), Mood.EXCITED, 12, fx = Fx.STARS)
+            mem.inc("taught")
+            val more = if (rnd.nextFloat() < 0.5f) askCuriosity("\n¡Me encanta aprender de ti! Otra: ") ?: "" else ""
+            return Reply(pick("¡Aprendido! ✨ ", "¡Guardado en mi memoria! 💾 ", "¡Ahora lo sé! 🧠 ") + f.say() + more, Mood.EXCITED, 12, fx = Fx.STARS)
         }
 
         // ---------- cualquier otra cosa ----------
@@ -248,10 +272,7 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
             return Reply(pick("¡Buena pregunta! Aún no lo sé 🤔 Si me das la respuesta, la recordaré para siempre.",
                 "Mi cerebro aún es pequeñito para eso 🐣 ¿Me lo enseñas? (Con un modelo IA importado en «Estilo» podré pensar mucho más)"), Mood.CURIOUS, 1)
         }
-        curiosities.firstOrNull { it.first !in mem.asked && it.first !in mem.facts }?.takeIf { rnd.nextFloat() < 0.4f }?.let { c ->
-            mem.asked += c.first; pending = c.first
-            return Reply("¡Ajá! Oye, una cosa… ${c.third}", Mood.CURIOUS, 1)
-        }
+        if (rnd.nextFloat() < 0.55f) askCuriosity("¡Ajá! Oye, una cosa… ")?.let { return Reply(it, Mood.CURIOUS, 1) }
         return Reply(pick("¡Qué interesante! Cuéntame más 👀", "Hmm, hmm… sí, sí, te escucho 🐾", "¡Anda! No lo sabía 😮",
             "Me lo apunto en mi libretita mental 📝"), Mood.HAPPY, 1)
     }
@@ -319,6 +340,7 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
             r = r.replace(Regex(" $w $unitRe"), " $d $1")
         }
         r = r.replace(Regex(" a la una\\b"), " a las 1")
+        numberWords.entries.sortedByDescending { it.key.length }.forEach { (w, d) -> r = r.replace(" las $w ", " las $d ") }
         return r.trim()
     }
     /** Todos los números con letras a cifras (para el juego de adivinar). */
@@ -362,6 +384,21 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
             ?: reRemind2.find(tn)?.let { Triple(inp.g(it, 3, tn), it.groupValues[1].toInt(), it.groupValues[2]) })?.let { (what, n, u) ->
             val mins = (unitSecs(n, u) / 60).coerceIn(1, 24 * 60)
             return Reply("📝 Vale, dentro de $mins min te recuerdo: «$what». Te mandaré una notificación.", Mood.HAPPY, 3, PetAction.Remind(mins, what))
+        }
+        // --- horario de sueño: lo aprende de ti
+        Regex("(?:me acuesto|me voy a dormir|me duermo|me suelo acostar|me suelo dormir|duermo) (?:a las|sobre las|a eso de las|a la) (\\d{1,2})(?: (\\d{2}))?(?: y (media|cuarto))?").find(tn)?.let { m ->
+            var h = m.groupValues[1].toInt(); var mi = m.groupValues[2].toIntOrNull() ?: 0
+            if (m.groupValues[3] == "media") mi = 30 else if (m.groupValues[3] == "cuarto") mi = 15
+            if (h in 7..11 && !t.contains("manana")) h += 12 // "me acuesto a las 11" -> 23:00
+            if (h == 24) h = 0
+            mem.inc("taught")
+            return Reply("😴 ¡Apuntado! Me iré a dormir contigo a las %02d:%02d. Así descansamos los dos.".format(h % 24, mi), Mood.SLEEPY, 6, PetAction.Schedule(h % 24 * 60 + mi, null))
+        }
+        Regex("(?:me levanto|me despierto|me suelo levantar|me suelo despertar) (?:a las|sobre las|a eso de las|a la) (\\d{1,2})(?: (\\d{2}))?(?: y (media|cuarto))?").find(tn)?.let { m ->
+            var h = m.groupValues[1].toInt(); var mi = m.groupValues[2].toIntOrNull() ?: 0
+            if (m.groupValues[3] == "media") mi = 30 else if (m.groupValues[3] == "cuarto") mi = 15
+            mem.inc("taught")
+            return Reply("☀️ ¡Vale! Me despertaré a las %02d:%02d… o cuando suene tu alarma, lo que pase antes. ¡Buenos días juntos!".format(h % 24, mi), Mood.HAPPY, 6, PetAction.Schedule(null, h % 24 * 60 + mi))
         }
         if (Regex("(enciende|activa|pon|prende|abre) (?:la )?linterna|dame luz|no veo nada").containsMatchIn(t))
             return Reply("🔦 ¡Luz! Ahora vemos todo.", Mood.EXCITED, 1, PetAction.Torch(true))
@@ -523,9 +560,9 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         val opts = mutableListOf<() -> Pair<String, Mood>?>()
         if (ctx.battery in 1..15) opts += { "Tu batería está al ${ctx.battery}%… ¿la cargamos? Yo también me canso 🔋" to Mood.HUNGRY }
         if (ctx.hour >= 23 || ctx.hour < 6) opts += { "Es tardísimo… 🥱 ¿No deberíamos dormir?" to Mood.SLEEPY }
-        curiosities.firstOrNull { it.first !in mem.asked && it.first !in mem.facts }?.let { c ->
-            opts += { mem.asked += c.first; pending = c.first; c.third to Mood.CURIOUS }
-        }
+        if (nextCuriosity() != null) repeat(2) { opts += { (askCuriosity("") ?: "¿Me enseñas algo nuevo? 🤓") to Mood.CURIOUS } }
+        opts += { pick("¿Me enseñas algo nuevo? Dime «aprende que…» 🤓", "Tengo hambre… ¡de saber cosas! 📚 Cuéntame algo que no sepa.",
+            "¿Sabes qué me encantaría? Que me enseñaras una palabra nueva 🔤") to Mood.CURIOUS }
         if (mem.facts.isNotEmpty()) opts += { mem.facts.values.random(rnd).let { "Me acuerdo de esto: ${it.say()}. ¡Qué memoria tengo! 😎" } to Mood.HAPPY }
         if (mem.objects.isNotEmpty()) opts += { mem.objects.entries.random(rnd).let { "Por cierto, tus ${it.key} siguen ${it.value}, ¿no? 👀" } to Mood.CURIOUS }
         mem.interests.maxByOrNull { it.value }?.takeIf { it.value >= 3 }?.let { i ->

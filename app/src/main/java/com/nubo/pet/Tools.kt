@@ -55,6 +55,13 @@ object Tools {
         am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi)
     }
 
+    /** Notificación a una hora exacta del reloj (p. ej. los «buenos días» de Nubo). */
+    fun notifyAt(ctx: Context, atMs: Long, title: String, text: String) {
+        val i = Intent(ctx, ReminderReceiver::class.java).putExtra("title", title).putExtra("text", text)
+        val pi = PendingIntent.getBroadcast(ctx, 4242, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        ctx.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs + 30_000, pi)
+    }
+
     fun notify(ctx: Context, title: String, text: String) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
@@ -71,7 +78,7 @@ object Tools {
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
         val name = i.getStringExtra("name") ?: "Nubo"
-        Tools.notify(ctx, "⏰ $name te recuerda…", i.getStringExtra("text") ?: "¡Lo que me pediste!")
+        Tools.notify(ctx, i.getStringExtra("title") ?: "⏰ $name te recuerda…", i.getStringExtra("text") ?: "¡Lo que me pediste!")
     }
 }
 

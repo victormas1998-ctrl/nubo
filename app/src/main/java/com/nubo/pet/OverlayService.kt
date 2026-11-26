@@ -77,8 +77,13 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     private lateinit var petParams: WindowManager.LayoutParams
     private var snackParams: WindowManager.LayoutParams? = null
 
-    private var look = Look()
-    private var level = 1
+    private var look by mutableStateOf(Look())
+    private var level by mutableStateOf(1)
+
+    /** Lee el aspecto actual (color, orejas, accesorios…) del archivo de memoria. */
+    private fun reloadLook() {
+        runCatching { Memory(File(filesDir, "nubo.json")).apply { load() }.let { look = it.look; level = levelFor(it.xp) } }
+    }
     private var mood by mutableStateOf(Mood.HAPPY)
     private var walking by mutableStateOf(false)
     private var facingRight by mutableStateOf(false)
@@ -99,6 +104,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) { prefs(this).edit().putBoolean("stopped", true).apply(); stopSelf() }
+        else reloadLook()
         return START_STICKY
     }
 
@@ -106,7 +112,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         super.onCreate()
         ssc.performRestore(null)
         registry.currentState = Lifecycle.State.CREATED
-        Memory(File(filesDir, "nubo.json")).apply { load() }.let { look = it.look; level = levelFor(it.xp) }
+        reloadLook()
         Tools.ensureChannel(this)
         ServiceCompat.startForeground(this, 77, notification(),
             if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
@@ -169,6 +175,8 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         while (true) {
             delay(Random.nextLong(3500, 8000))
             if (dragging || busy?.isActive == true) continue
+            val nm = getSystemService(android.app.NotificationManager::class.java)
+            if (nm.currentInterruptionFilter > android.app.NotificationManager.INTERRUPTION_FILTER_ALL) { mood = Mood.SLEEPY; continue }
             val now = System.currentTimeMillis()
             if (snackView == null && now > nextSnack) { spawnSnack(); nextSnack = now + Random.nextLong(25_000, 60_000); continue }
             when (Random.nextInt(10)) {

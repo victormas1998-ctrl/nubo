@@ -114,6 +114,8 @@ fun StyleScreen(vm: PetViewModel) {
             }
         }
 
+        SleepCard(vm)
+
         // ---- jugar en la pantalla
         SettingCard("🚪 Salir a la pantalla al minimizar", vm.autoOverlay, { vm.changeAutoOverlay(it) },
             "Cuando sales de la app (botón de inicio), ${look.name} sale a pasear por encima de lo que estés usando. Al volver, regresa a casa solo.")
@@ -277,6 +279,51 @@ private fun BrainCard(vm: PetViewModel, onImport: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SleepCard(vm: PetViewModel) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("🌙 Horario de sueño", fontWeight = FontWeight.Bold)
+                    Text(if (vm.nightSleep) "Ahora está durmiendo 😴" else "Duerme cuando tú duermes", style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = vm.sleepOn, onCheckedChange = { vm.changeSleepOn(it) })
+            }
+            if (vm.sleepOn) {
+                TimeStepper("🛏️ Se acuesta", vm.bedMin) { vm.changeSchedule(bed = it) }
+                TimeStepper("☀️ Se levanta", vm.wakeMin) { vm.changeSchedule(wake = it) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("⏰ Despertar con mi alarma", fontWeight = FontWeight.Bold)
+                        Text(vm.nextAlarmText()?.let { "Tu próxima alarma: $it" } ?: "No veo ninguna alarma en las próximas horas",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = vm.useAlarms, onCheckedChange = { vm.changeUseAlarms(it) })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (vm.nightSleep) Button(onClick = vm::wakeNow) { Text("☀️ Despertar") }
+                    else OutlinedButton(onClick = vm::goToSleepNow) { Text("😴 Dormir ya") }
+                }
+            }
+            Text("🤫 Mientras duermes (o con «No molestar» activado) guarda silencio: no habla en voz alta, no vibra, no comenta nada por su cuenta " +
+                "y no sale a la pantalla. También aprende tu horario si se lo dices: «me acuesto a las 11», «me levanto a las 7».",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+        }
+    }
+}
+
+@Composable
+private fun TimeStepper(label: String, minutes: Int, onChange: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        OutlinedButton(onClick = { onChange((minutes - 15 + 1440) % 1440) }) { Text("−") }
+        Text("%02d:%02d".format(minutes / 60, minutes % 60), Modifier.padding(horizontal = 12.dp), fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleMedium)
+        OutlinedButton(onClick = { onChange((minutes + 15) % 1440) }) { Text("+") }
     }
 }
 

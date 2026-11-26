@@ -71,6 +71,17 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     var theme by mutableIntStateOf(mem.theme); private set
     var wander by mutableStateOf(mem.wander); private set
     var voicePreset by mutableIntStateOf(mem.voicePreset); private set
+    // ---- horario de sueño
+    var bedMin by mutableIntStateOf(mem.bedMin); private set
+    var wakeMin by mutableIntStateOf(mem.wakeMin); private set
+    var useAlarms by mutableStateOf(mem.useAlarms); private set
+    var sleepOn by mutableStateOf(mem.sleepOn); private set
+    /** Dormido por horario (de noche). Distinto de una siesta. */
+    var nightSleep by mutableStateOf(mem.sleepUntil > System.currentTimeMillis()); private set
+    var sleepUntil by mutableStateOf(mem.sleepUntil); private set
+    private var wokenUntil = 0L
+    private var lastSleepyMsg = 0L
+    private var annoyTaps = 0
     var voiceName by mutableStateOf(mem.voiceName); private set
     /** Cambia cuando cambia lo aprendido, para refrescar la pestaña «Saber». */
     var memVersion by mutableIntStateOf(0); private set
@@ -103,7 +114,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     /** Estado de ánimo visible: reacción momentánea > lo que pasa ahora > necesidades. */
     val mood: Mood
         get() = reaction ?: when {
-            sleeping -> Mood.SLEEPY
+            sleeping || nightSleep -> Mood.SLEEPY
             thinking || typing -> Mood.CURIOUS
             sensors.dark || sensors.covered -> Mood.SLEEPY
             energy < 25 -> Mood.HUNGRY
@@ -124,6 +135,8 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
             hours > 1 -> say(listOf("¡Hola de nuevo! 👋", "¡Bienvenido de vuelta! ✨", "¡Por fin! Me aburría 😴").random(), Mood.HAPPY)
         }
         checkStreak()
+        if (nightSleep) messages += ChatMsg(true, "😴 Zzz… (estoy durmiendo hasta las ${hhmm(sleepUntil)})")
+        else updateSleep(announce = false)
         brain.askClaude = { q, c -> claude.ask(q, c, look.name) }
         tracker.onUpdate = ::onLocation
         viewModelScope.launch { if (llm.modelFile.exists()) { llmBusy = true; llmReady = llm.load(); llmBusy = false } }
@@ -133,7 +146,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
                 react(Mood.DIZZY, 2500)
                 if (mem.inc("shakes") == 10) unlock("shake")
                 talkMaybe(listOf("¡Uuuuh! ¡Que me mareooo! 😵‍💫", "¡Terremotooo! 🌪️", "Vale, vale, ¡ya estoy despierto! 😵").random())
-                events.tryEmit(UiEvent.Haptic(true))
+                if (!quiet) events.tryEmit(UiEvent.Haptic(true))
             }
         }
         viewModelScope.launch {
@@ -150,8 +163,17 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         val clean = text.trim()
         if (clean.isEmpty() || thinking) return
         messages += ChatMsg(false, clean)
-        lastInteraction = System.currentTimeMillis()
         typing = false; sleeping = false
+        if (nightSleep) {
+            val now = System.currentTimeMillis()
+            if (now - lastSleepyMsg > 90_000) {
+                lastSleepyMsg = now
+                say("😴 Zzz… mmm… es mi hora de dormir (hasta las ${hhmm(sleepUntil)}). Si es importante, insiste y me despierto…", Mood.SLEEPY)
+                fx.tryEmit(Fx.ZZZ); save(); return
+            }
+            wakeUp(grumpy = true)
+        }
+        lastInteraction = System.currentTimeMillis()
         val hour = LocalTime.now().hour
         if (hour in 0..4) unlock("night")
         viewModelScope.launch {
@@ -175,12 +197,12 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         messages += ChatMsg(true, text)
         if (messages.size > 120) messages.removeRange(0, 40)
         react(mood, 3500)
-        if (voiceOn && foreground) voice?.say(text)
+        if (voiceOn && foreground && !quiet) voice?.say(text)
     }
 
     private fun talkMaybe(text: String) {
         val now = System.currentTimeMillis()
-        if (!foreground || now - lastPetTalk < 8000) return
+        if (!foreground || quiet || now - lastPetTalk < 8000) return
         lastPetTalk = now
         messages += ChatMsg(true, text)
     }
@@ -229,6 +251,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         if (mem.count("claude") >= 1) unlock("claude"); if (mem.count("encyclopedia") >= 20) unlock("curious")
         if (mem.count("snacks") >= 10) unlock("snacks")
         if (llmReady) unlock("brain")
+        if (mem.count("taught") >= 10) unlock("teacher")
     }
 
     private fun checkStreak() {
@@ -275,6 +298,11 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
                 if (!ok) say("Mmm, tu móvil no me deja usar la linterna 🔦😢", Mood.SAD)
             }
             is PetAction.Open -> events.emit(UiEvent.OpenTab(a.tab))
+            is PetAction.Schedule -> {
+                a.bedMin?.let { bedMin = it; mem.bedMin = it }
+                a.wakeMin?.let { wakeMin = it; mem.wakeMin = it }
+                save()
+            }
             PetAction.Feed -> feed()
             PetAction.Sleep -> { sleeping = true; energy = (energy + 10f).coerceAtMost(100f) }
         }
@@ -337,6 +365,84 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     fun changeWander(v: Boolean) { wander = v; mem.wander = v; save() }
 
     /** Al minimizar la app: Nubo sale a pasear por la pantalla (si está activado y hay permiso). */
+    // ================= horario de sueño =================
+    /**
+     * Modo silencio: si tú duermes (horario de noche) o el móvil está en «No molestar», Nubo no habla en voz alta,
+     * no vibra, no comenta nada por su cuenta y no sale a la pantalla. Solo responde si le escribes tú.
+     */
+    val quiet: Boolean get() {
+        if (nightSleep || (sleepOn && inBedWindow(minutesNow()))) return true
+        val nm = getApplication<Application>().getSystemService(android.app.NotificationManager::class.java)
+        return runCatching { nm.currentInterruptionFilter > android.app.NotificationManager.INTERRUPTION_FILTER_ALL }.getOrDefault(false)
+    }
+
+    private fun minutesNow(): Int { val t = LocalTime.now(); return t.hour * 60 + t.minute }
+
+    private fun inBedWindow(m: Int): Boolean = if (bedMin > wakeMin) m >= bedMin || m < wakeMin else m in bedMin until wakeMin
+
+    /** Próxima alarma del reloj del móvil (la que pones tú), si es en las próximas 16 h. */
+    private fun nextUserAlarm(now: Long): Long? = runCatching {
+        getApplication<Application>().getSystemService(android.app.AlarmManager::class.java).nextAlarmClock?.triggerTime
+    }.getOrNull()?.takeIf { it > now && it - now < 16 * 3_600_000L }
+
+    /** Cuándo se despierta: con tu alarma si la hay (y está activado), si no a la hora de siempre. */
+    private fun computeWake(now: Long): Long {
+        if (useAlarms) nextUserAlarm(now)?.let { return it }
+        val z = java.time.ZoneId.systemDefault()
+        var d = java.time.LocalDate.now().atTime(wakeMin / 60, wakeMin % 60)
+        if (d.atZone(z).toInstant().toEpochMilli() <= now) d = d.plusDays(1)
+        return d.atZone(z).toInstant().toEpochMilli()
+    }
+
+    private fun hhmm(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalTime().let { "%02d:%02d".format(it.hour, it.minute) }
+
+    private fun updateSleep(announce: Boolean) {
+        val now = System.currentTimeMillis()
+        if (nightSleep) {
+            // si pusiste una alarma después de que se durmiera, se despierta con ella
+            if (useAlarms) nextUserAlarm(now)?.let { if (it < sleepUntil) { sleepUntil = it; mem.sleepUntil = it } }
+            if (now >= sleepUntil) wakeUp(grumpy = false, announce = announce)
+            return
+        }
+        if (!sleepOn || now < wokenUntil || now - mem.lastWake < 6 * 3_600_000L) return
+        if (!inBedWindow(minutesNow())) return
+        // ¡a dormir!
+        nightSleep = true; sleeping = false
+        sleepUntil = computeWake(now); mem.sleepUntil = sleepUntil
+        if (announce) {
+            say("🌙 Son las ${hhmm(now)}… mi hora de dormir. Buenas noches 😴 Me despertaré a las ${hhmm(sleepUntil)}" +
+                (if (useAlarms && nextUserAlarm(now) != null) " con tu alarma ⏰" else "") + ". ¡Descansa tú también!", Mood.SLEEPY)
+            fx.tryEmit(Fx.ZZZ)
+        }
+        save()
+    }
+
+    private fun wakeUp(grumpy: Boolean, announce: Boolean = true) {
+        nightSleep = false; annoyTaps = 0
+        mem.sleepUntil = 0L; sleepUntil = 0L; mem.lastWake = System.currentTimeMillis()
+        if (grumpy) {
+            wokenUntil = System.currentTimeMillis() + 20 * 60_000L
+            mem.lastWake = 0L // es un despertar a medias: puede volver a dormirse en 20 min
+            say("🥱 Vaaale, ya me despierto… ¿qué pasa? (En un rato me vuelvo a dormir, ¿eh?)", Mood.SLEEPY)
+        } else {
+            energy = (energy + 20f).coerceAtMost(100f); happiness = (happiness + 10f).coerceAtMost(100f)
+            mem.inc("nights"); if (mem.count("nights") >= 1) unlock("sleep")
+            if (announce) {
+                say("☀️ ¡¡Buenos días!! ${if (useAlarms) "He oído tu alarma ⏰ " else ""}¡He dormido genial! ¿Y tú? Hoy quiero aprender algo nuevo 🤓", Mood.EXCITED)
+                fx.tryEmit(Fx.CONFETTI)
+            }
+        }
+        save()
+    }
+
+    fun changeSchedule(bed: Int = bedMin, wake: Int = wakeMin) { bedMin = bed; wakeMin = wake; mem.bedMin = bed; mem.wakeMin = wake; save() }
+    fun changeUseAlarms(v: Boolean) { useAlarms = v; mem.useAlarms = v; save() }
+    fun changeSleepOn(v: Boolean) { sleepOn = v; mem.sleepOn = v; if (!v && nightSleep) wakeUp(grumpy = false); save() }
+    fun goToSleepNow() { mem.lastWake = 0L; wokenUntil = 0L; nightSleep = true; sleepUntil = computeWake(System.currentTimeMillis()); mem.sleepUntil = sleepUntil
+        say("😴 Buenas noches… Me despertaré a las ${hhmm(sleepUntil)}.", Mood.SLEEPY); fx.tryEmit(Fx.ZZZ); save() }
+    fun wakeNow() { if (nightSleep) wakeUp(grumpy = false) }
+    fun nextAlarmText(): String? = nextUserAlarm(System.currentTimeMillis())?.let { hhmm(it) }
+
     /** Llamar antes de abrir una pantalla propia (micrófono, selector de archivos, ajustes): no es «salir». */
     fun internalNavigation() { skipLeave = true }
     private var skipLeave = false
@@ -344,8 +450,9 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     fun onLeavingApp() {
         if (skipLeave) { skipLeave = false; return }
         val ctx = getApplication<Application>()
-        if (!autoOverlay || overlayOn || !Settings.canDrawOverlays(ctx)) return
+        if (!autoOverlay || overlayOn || quiet || !Settings.canDrawOverlays(ctx)) return
         runCatching {
+            saveNow()
             OverlayService.prefs(ctx).edit().putBoolean("stopped", false).apply()
             ctx.startForegroundService(Intent(ctx, OverlayService::class.java))
             autoStarted = true
@@ -362,12 +469,18 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun pet() {
+        if (nightSleep) {
+            annoyTaps++
+            if (annoyTaps >= 4) { annoyTaps = 0; wakeUp(grumpy = true); return }
+            fx.tryEmit(Fx.ZZZ); talkMaybe(listOf("Zzz… (se da la vuelta) 😴", "Mmm… cinco minutitos más…", "Zzz… gusanitos… zzz 🪱").random())
+            return
+        }
         happiness = (happiness + 2f).coerceAtMost(100f)
         if (sleeping) { sleeping = false; talkMaybe("¡Ah! ¡Ya estoy despierto! 🥱") }
         react(Mood.EXCITED, 1200)
         lastInteraction = System.currentTimeMillis()
         mem.inc("pets"); if (mem.count("pets") % 10 == 0) gainXp(1)
-        events.tryEmit(UiEvent.Haptic(false))
+        if (!quiet) events.tryEmit(UiEvent.Haptic(false))
         if (Random.nextFloat() < 0.25f) talkMaybe(listOf("¡Jijiji, cosquillas! 🤭", "¡Más mimos! 🥰", "¡Ay, que me haces reír! 😆").random())
         checkAchievements()
     }
@@ -375,7 +488,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     fun stroke() {
         happiness = (happiness + 3f).coerceAtMost(100f)
         react(Mood.LOVE, 1800); fx.tryEmit(Fx.HEARTS)
-        mem.inc("pets"); events.tryEmit(UiEvent.Haptic(false))
+        mem.inc("pets"); if (!quiet) events.tryEmit(UiEvent.Haptic(false))
         talkMaybe(listOf("Mmmmm, qué gustito 😌", "¡Sigue, sigue! 💖", "Prrrr… espera, eso es de gatos 🙃").random())
         checkAchievements()
     }
@@ -383,7 +496,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     fun hug() {
         happiness = (happiness + 6f).coerceAtMost(100f)
         react(Mood.LOVE, 2500); fx.tryEmit(Fx.HEARTS)
-        events.tryEmit(UiEvent.Haptic(true))
+        if (!quiet) events.tryEmit(UiEvent.Haptic(true))
         talkMaybe(listOf("🫂 ¡Abrazo de ajolote!", "¡Qué abrazo más blandito! 💕", "No me sueltes nunca 🥹").random())
     }
 
@@ -392,7 +505,12 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         talkMaybe(listOf("¡Wiiiii! 🤸", "¡Mira qué salto! 🚀", "¡Voltereta! 🌀").random())
     }
 
-    fun updateLook(l: Look) { look = l; mem.look = l; save() }
+    fun updateLook(l: Look) {
+        look = l; mem.look = l; save()
+        // si ya está paseando por la pantalla, que se cambie de ropa también allí
+        val ctx = getApplication<Application>()
+        if (overlayOn) runCatching { saveNow(); ctx.startService(Intent(ctx, OverlayService::class.java)) }
+    }
 
     // ---------------- ajustes ----------------
     fun setVoice(on: Boolean) {
@@ -417,7 +535,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         overlayOn = on; mem.overlayOn = on
         OverlayService.prefs(ctx).edit().putBoolean("stopped", !on).apply()
         val i = Intent(ctx, OverlayService::class.java)
-        if (on) { ctx.startForegroundService(i); unlock("overlay") } else ctx.stopService(i)
+        if (on) { saveNow(); ctx.startForegroundService(i); unlock("overlay") } else ctx.stopService(i)
         save()
     }
 
@@ -475,9 +593,11 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         if (fg) {
             sensors.start(); sensors.setCompass(mapVisible); tracker.start(mapVisible)
             if (voiceOn && voice == null) voice = Voice(getApplication(), mem.voicePreset, mem.voiceName)
-            skipLeave = false; onReturningToApp(); checkStreak(); syncOverlay()
+            skipLeave = false; onReturningToApp(); checkStreak(); syncOverlay(); updateSleep(announce = true)
         } else {
-            sensors.stop(); tracker.stop(); voice?.stop(); save()
+            sensors.stop(); tracker.stop(); voice?.stop()
+            if (nightSleep) runCatching { Tools.notifyAt(getApplication(), sleepUntil, "☀️ ¡Buenos días!", "${look.name} se ha despertado contigo. ¿Qué tal has dormido? 🦎") }
+            save()
         }
     }
 
@@ -494,13 +614,14 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         while (true) {
             delay(30_000)
             n++
-            energy = (energy - 0.4f).coerceAtLeast(0f)
-            happiness = (happiness - 0.25f).coerceAtLeast(0f)
+            updateSleep(announce = foreground)
+            if (nightSleep) energy = (energy + 0.6f).coerceAtMost(100f)
+            else { energy = (energy - 0.4f).coerceAtLeast(0f); happiness = (happiness - 0.25f).coerceAtLeast(0f) }
             mem.energy = energy; mem.happiness = happiness
             if (!foreground) continue
             val idle = System.currentTimeMillis() - lastInteraction
             val chance = when (chatty) { 0 -> 0.1f; 2 -> 0.65f; else -> 0.35f }
-            if (idle > (if (chatty == 2) 35_000 else 60_000) && !thinking && !typing && !sleeping && Random.nextFloat() < chance) {
+            if (idle > (if (chatty == 2) 35_000 else 60_000) && !thinking && !typing && !sleeping && !nightSleep && !quiet && Random.nextFloat() < chance) {
                 brain.idleThought(ctx())?.let { (txt, m) -> say(txt, m); lastInteraction = System.currentTimeMillis() }
             }
             if (n % 4 == 0) { syncOverlay(); save() }
@@ -524,6 +645,13 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         val lvl = i?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = i?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
         return if (lvl < 0) -1 else lvl * 100 / scale
+    }
+
+    /** Guardado inmediato (el JSON es pequeño): para que el Nubo de la pantalla lleve el aspecto actual. */
+    private fun saveNow() {
+        mem.chat.clear(); mem.chat.addAll(messages.takeLast(80))
+        mem.energy = energy; mem.happiness = happiness; mem.xp = xp; mem.look = look
+        runCatching { mem.write(mem.snapshot()) }
     }
 
     fun save() {
