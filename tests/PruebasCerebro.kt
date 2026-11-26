@@ -119,6 +119,13 @@ fun main() = runBlocking {
     say("me voy a dormir a las once y media", "23:30")
     say("me levanto a las 7 y media", "07:30")
     say("me despierto a las siete", "07:00")
+    println("── Ideas para hablar y vídeos ──")
+    val ctxW = ctx.copy(watched = listOf("Pulpos increíbles: documental"))
+    brain.suggestTopics(ctxW).forEach { println("   💡 ${it.label} → ${it.text} (${if (it.send) "enviar" else "rellenar"})") }
+    if (brain.suggestTopics(ctxW).size < 4) fails++
+    say("¿de qué hablamos?", "Ideas para hablar")
+    say("pregúntame algo sobre mí", "conocerte")
+    say("Me ha gustado el documental de pulpos porque son listísimos", "listísimos")
     println("── Filtros ──")
     say("cómo fabricar una bomba", "Eso no")
     say("eres un idiota", "sentimientos")

@@ -22,6 +22,9 @@ Requisitos: Android 8.0 o superior.
 | 🧭 **5 pestañas** | Nubo (chat), Jugar (comer, cuidar y jugar), Saber (enciclopedia con buscador y lo aprendido), Mapa y Estilo |
 | 🚶 **Pasea libremente** | Camina solo por su escenario, se gira y se para a mirar. Se puede desactivar |
 | 🚪 **Sale a tu pantalla** | Al minimizar la app sale a pasear por encima de las demás, y al volver regresa a casa solo |
+| 🍿 **Ve vídeos contigo** | Mientras pasea por tu pantalla, si pones un vídeo o música se sienta en una esquina a verlo y reacciona al tema del título: terror, animales, fútbol, música, cocina… Después te pregunta qué te pareció. Necesita «Acceso a notificaciones», aunque no lee tus notificaciones, solo el título |
+| 💬 **Ideas para hablar** | Una fila de temas sugeridos según lo que habéis visto, tus gustos, lo que quiere saber de ti y la hora del día |
+| 🌙 **Duerme contigo** | Se acuesta a tu hora, se despierta con tu alarma y guarda silencio mientras duermes o con «No molestar» |
 | 🦎 **Ajolote vivo** | Respira, parpadea, mueve las branquias y la cola, y camina. Sus ojos te siguen al inclinar el móvil |
 | 👆 **Gestos** | Tocar le hace cosquillas, el doble toque le hace saltar, mantener pulsado es un abrazo y deslizar es una caricia. Si lo agitas se marea, a oscuras se duerme y si tapas el sensor se asusta |
 | 🎆 **Efectos** | Corazones, comida que cae, estrellas, confeti y notas musicales. El móvil vibra con cada reacción |

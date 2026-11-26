@@ -17,6 +17,9 @@ data class Look(
     val scene: Int = 0,
 )
 
+/** Idea de conversación: si [send] es true se envía tal cual; si no, se escribe en la caja para que la completes. */
+data class Topic(val label: String, val text: String, val send: Boolean)
+
 /** Entrada del paquete de conocimiento incluido (assets/conocimiento.json). */
 data class KnowEntry(val cat: String, val keys: List<String>, val answer: String)
 

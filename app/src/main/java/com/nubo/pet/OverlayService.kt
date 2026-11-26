@@ -89,6 +89,9 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     private var facingRight by mutableStateOf(false)
     private var bubble by mutableStateOf<String?>(null)
     private var dragging = false
+    private var watching: NowPlaying? = null
+    private var lastMediaKey = ""
+    private var lastWatchTalk = 0L
     private var busy: Job? = null
     private var bubbleJob: Job? = null
 
@@ -123,6 +126,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         registry.currentState = Lifecycle.State.RESUMED
         say("¡Hola! Voy a dar un paseo por tu pantalla 🐾", Mood.EXCITED)
         scope.launch { life() }
+        scope.launch { watchMedia() }
     }
 
     override fun onDestroy() {
@@ -178,6 +182,11 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             val nm = getSystemService(android.app.NotificationManager::class.java)
             if (nm.currentInterruptionFilter > android.app.NotificationManager.INTERRUPTION_FILTER_ALL) { mood = Mood.SLEEPY; continue }
             val now = System.currentTimeMillis()
+            // viendo un vídeo: se queda sentado, sin galletas, y comenta muy de vez en cuando
+            watching?.let { np ->
+                if (now - lastWatchTalk > Random.nextLong(150_000, 300_000)) { lastWatchTalk = now; say(MediaWatcher.idleLine(np), Mood.CURIOUS) }
+                continue
+            }
             if (snackView == null && now > nextSnack) { spawnSnack(); nextSnack = now + Random.nextLong(25_000, 60_000); continue }
             when (Random.nextInt(10)) {
                 in 0..5 -> walkTo(Random.nextInt(0, screenW - petW))
@@ -186,6 +195,35 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                 else -> { mood = Mood.CURIOUS; say("👀", Mood.CURIOUS) }
             }
         }
+    }
+
+    /** Mira cada pocos segundos qué se reproduce y reacciona al empezar algo nuevo. */
+    private suspend fun watchMedia() {
+        while (true) {
+            delay(4000)
+            if (!prefs(this).getBoolean("reactVideos", true)) { watching = null; continue }
+            val nm = getSystemService(android.app.NotificationManager::class.java)
+            if (nm.currentInterruptionFilter > android.app.NotificationManager.INTERRUPTION_FILTER_ALL) { watching = null; continue }
+            val np = runCatching { MediaWatcher.current(this) }.getOrNull()
+            watching = np
+            if (np == null) { if (lastMediaKey.isNotEmpty()) { lastMediaKey = ""; say("¿Ya se acabó? ¡Me ha gustado! 👏", Mood.HAPPY) }; continue }
+            val key = "${np.pkg}|${np.title}"
+            if (key == lastMediaKey || dragging) continue
+            lastMediaKey = key; lastWatchTalk = System.currentTimeMillis()
+            val (line, m) = MediaWatcher.react(np, look.name)
+            // se va a una esquina de abajo para no tapar el vídeo
+            walkTo(screenW - petW - dp(4)) { say(line, m) }
+            if (np.title != null) recordWatched(np)
+        }
+    }
+
+    private fun recordWatched(np: NowPlaying) = runCatching {
+        val p = prefs(this)
+        val arr = org.json.JSONArray(p.getString("watched", "[]"))
+        arr.put(org.json.JSONArray().put(np.title).put(np.app).put(System.currentTimeMillis()).put(np.isVideo))
+        val trimmed = org.json.JSONArray(); val from = maxOf(0, arr.length() - 30)
+        for (i in from until arr.length()) trimmed.put(arr.get(i))
+        p.edit().putString("watched", trimmed.toString()).putInt("xp", p.getInt("xp", 0) + 1).apply()
     }
 
     private fun walkTo(targetX: Int, then: (() -> Unit)? = null) {

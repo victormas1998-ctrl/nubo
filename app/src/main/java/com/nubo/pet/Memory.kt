@@ -41,6 +41,9 @@ class Memory(private val file: File) {
     var sleepOn = true          // respetar horario de sueño
     var sleepUntil = 0L         // si está dormido: hasta cuándo
     var lastWake = 0L
+    /** Lo que habéis visto o escuchado juntos (título, app, cuándo, ¿es vídeo?). Solo en el móvil. */
+    val watched = ArrayList<Triple<String, String, Long>>()
+    var reactVideos = true
     var voicePreset = 0
     var voiceName = ""           // pasear libremente por su escenario
 
@@ -92,6 +95,8 @@ class Memory(private val file: File) {
             if (o.has("bed")) bedMin = o.optInt("bed"); if (o.has("wake")) wakeMin = o.optInt("wake")
             if (o.has("useAlarms")) useAlarms = o.optBoolean("useAlarms"); if (o.has("sleepOn")) sleepOn = o.optBoolean("sleepOn")
             sleepUntil = o.optLong("sleepUntil"); lastWake = o.optLong("lastWake"); voiceName = o.optString("vn", ""); wander = if (o.has("wander")) o.optBoolean("wander") else true
+            o.optJSONArray("watched")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { watched += Triple(it.getString(0), it.getString(1), it.getLong(2)) } }
+            if (o.has("reactVideos")) reactVideos = o.optBoolean("reactVideos")
             o.optJSONArray("chat")?.let { a ->
                 for (i in 0 until a.length()) a.getJSONArray(i).let { chat += ChatMsg(it.getBoolean(0), it.getString(1), it.getLong(2)) }
             }
@@ -119,6 +124,8 @@ class Memory(private val file: File) {
         o.put("ck", claudeKey).put("overlay", overlayOn)
         o.put("autoOverlay", autoOverlay).put("chatty", chatty).put("theme", theme).put("wander", wander)
         o.put("vp", voicePreset).put("vn", voiceName)
+        o.put("watched", JSONArray().apply { watched.takeLast(40).forEach { put(JSONArray().put(it.first).put(it.second).put(it.third)) } })
+        o.put("reactVideos", reactVideos)
         o.put("bed", bedMin).put("wake", wakeMin).put("useAlarms", useAlarms).put("sleepOn", sleepOn)
         o.put("sleepUntil", sleepUntil).put("lastWake", lastWake)
         o.put("chat", JSONArray().apply { chat.takeLast(80).forEach { put(JSONArray().put(it.fromPet).put(it.text).put(it.time)) } })
@@ -133,7 +140,7 @@ class Memory(private val file: File) {
 
     fun wipe() {
         facts.clear(); objects.clear(); places.clear(); likes.clear(); interests.clear()
-        asked.clear(); trail.clear(); chat.clear(); achievements.clear(); counters.clear(); moodLog.clear(); streak = 0; xp = 0; userName = null; look = Look()
+        asked.clear(); trail.clear(); chat.clear(); achievements.clear(); counters.clear(); watched.clear(); moodLog.clear(); streak = 0; xp = 0; userName = null; look = Look()
         energy = 80f; happiness = 70f
     }
 }

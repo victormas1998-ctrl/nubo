@@ -115,6 +115,7 @@ fun StyleScreen(vm: PetViewModel) {
         }
 
         SleepCard(vm)
+        VideoCard(vm)
 
         // ---- jugar en la pantalla
         SettingCard("🚪 Salir a la pantalla al minimizar", vm.autoOverlay, { vm.changeAutoOverlay(it) },
@@ -278,6 +279,33 @@ private fun BrainCard(vm: PetViewModel, onImport: () -> Unit) {
                     TextButton(onClick = onImport) { Text("…o importar un archivo .task que ya tengas") }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun VideoCard(vm: PetViewModel) {
+    val watched = vm.watchedList()
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("🍿 Ver vídeos contigo", fontWeight = FontWeight.Bold)
+                    Text("Cuando pasea por tu pantalla y pones un vídeo o música, se sienta a verlo y reacciona al tema", style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = vm.reactVideos, onCheckedChange = { vm.changeReactVideos(it) })
+            }
+            if (vm.reactVideos && !vm.mediaAccess) {
+                Text("Para saber QUÉ estás viendo (el título), Android pide «Acceso a notificaciones». Nubo no lee tus notificaciones: solo el título de lo que se reproduce. Sin este permiso solo nota que algo suena.",
+                    style = MaterialTheme.typography.bodySmall)
+                Button(onClick = vm::openMediaAccessSettings) { Text("Dar permiso") }
+            } else if (vm.reactVideos) Text("✅ Permiso activado", style = MaterialTheme.typography.bodySmall)
+            if (watched.isNotEmpty()) {
+                Text("Últimos que habéis visto juntos:", style = MaterialTheme.typography.labelLarge)
+                watched.take(5).forEach { (t, app, _) -> Text("• $t · $app", style = MaterialTheme.typography.bodySmall, maxLines = 1) }
+                TextButton(onClick = vm::forgetWatched) { Text("Borrar historial", color = MaterialTheme.colorScheme.error) }
+            }
+            Text("Todo se queda en tu móvil. Con «No molestar» o mientras duermes no comenta nada.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
         }
     }
 }

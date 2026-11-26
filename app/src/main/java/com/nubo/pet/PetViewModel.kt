@@ -138,6 +138,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         if (nightSleep) messages += ChatMsg(true, "😴 Zzz… (estoy durmiendo hasta las ${hhmm(sleepUntil)})")
         else updateSleep(announce = false)
         brain.askClaude = { q, c -> claude.ask(q, c, look.name) }
+        OverlayService.prefs(app).edit().putBoolean("reactVideos", mem.reactVideos).apply()
         tracker.onUpdate = ::onLocation
         viewModelScope.launch { if (llm.modelFile.exists()) { llmBusy = true; llmReady = llm.load(); llmBusy = false } }
         if (llm.downloadId >= 0) watchDownload()
@@ -360,6 +361,22 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     }
     val voiceReady get() = voice?.ready == true
 
+    var reactVideos by mutableStateOf(mem.reactVideos); private set
+    val mediaAccess get() = MediaWatcher.hasAccess(getApplication())
+    fun changeReactVideos(v: Boolean) {
+        reactVideos = v; mem.reactVideos = v
+        OverlayService.prefs(getApplication()).edit().putBoolean("reactVideos", v).apply(); save()
+    }
+    fun openMediaAccessSettings() {
+        internalNavigation()
+        events.tryEmit(UiEvent.OpenUri("", NOTIF_ACCESS))
+    }
+    fun watchedList(): List<Triple<String, String, Long>> { memVersion; return mem.watched.reversed() }
+    fun forgetWatched() { mem.watched.clear(); memVersion++; save() }
+
+    /** Ideas para hablar (se recalculan cuando cambia la conversación). */
+    fun topics(): List<Topic> { memVersion; return brain.suggestTopics(ctx()) }
+
     fun changeChatty(v: Int) { chatty = v; mem.chatty = v; save() }
     fun changeTheme(v: Int) { theme = v; mem.theme = v; save() }
     fun changeWander(v: Boolean) { wander = v; mem.wander = v; save() }
@@ -551,6 +568,18 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
             gainXp(gx); checkAchievements()
         }
         if (p.getBoolean("stopped", true)) overlayOn = false
+        // lo que habéis visto juntos en la pantalla → temas de conversación
+        runCatching {
+            val arr = JSONArray(p.getString("watched", "[]"))
+            if (arr.length() > 0) {
+                for (i in 0 until arr.length()) arr.getJSONArray(i).let { mem.watched += Triple(it.getString(0), it.getString(1), it.getLong(2)) }
+                while (mem.watched.size > 40) mem.watched.removeAt(0)
+                val last = mem.watched.last()
+                p.edit().putString("watched", "[]").apply()
+                messages += ChatMsg(true, "🍿 ¡Me ha encantado ver «${last.first.take(60)}» contigo! ¿Qué te pareció? Cuéntamelo y lo aprendo.")
+                memVersion++
+            }
+        }
     }
 
     // ---------------- mapa ----------------
@@ -638,7 +667,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         return (total - mem.count("stepBase")).toInt()
     }
 
-    private fun ctx() = Ctx(battery(), sensors.dark, LocalTime.now().hour, level, messages.takeLast(6), steps())
+    private fun ctx() = Ctx(battery(), sensors.dark, LocalTime.now().hour, level, messages.takeLast(6), steps(), mem.watched.takeLast(5).map { it.first })
 
     private fun battery(): Int {
         val i: Intent? = getApplication<Application>().registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -711,6 +740,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         const val MAPS_PKG = "com.google.android.apps.maps"
         const val OVERLAY_SETTINGS = "overlay-settings"
+        const val NOTIF_ACCESS = "notif-access"
 
         fun loadKnowledge(app: Application): List<KnowEntry> = runCatching {
             val a = JSONArray(app.assets.open("conocimiento.json").bufferedReader().readText())

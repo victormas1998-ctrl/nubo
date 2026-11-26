@@ -7,7 +7,7 @@ import java.util.Locale
 import kotlin.math.min
 import kotlin.random.Random
 
-data class Ctx(val battery: Int, val dark: Boolean, val hour: Int, val level: Int, val history: List<ChatMsg>, val steps: Int = -1)
+data class Ctx(val battery: Int, val dark: Boolean, val hour: Int, val level: Int, val history: List<ChatMsg>, val steps: Int = -1, val watched: List<String> = emptyList())
 
 private val PUNCT = Regex("[¿?¡!.,;:\"'()«»]")
 private val ES = Locale("es", "ES")
@@ -385,6 +385,22 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
             val mins = (unitSecs(n, u) / 60).coerceIn(1, 24 * 60)
             return Reply("📝 Vale, dentro de $mins min te recuerdo: «$what». Te mandaré una notificación.", Mood.HAPPY, 3, PetAction.Remind(mins, what))
         }
+        // --- ideas de conversación
+        if (has(t, "de que hablamos", "sugiereme un tema", "sugiere un tema", "dame un tema", "ideas para hablar", "no se de que hablar", "temas de conversacion", "propon un tema")) {
+            val ts = suggestTopics(ctx).take(4)
+            return Reply("💬 ¡Ideas para hablar!\n" + ts.joinToString("\n") { "• ${it.label}" } + "\n(Tócalas en la fila «Ideas» de abajo 👇)", Mood.CURIOUS, 1, fx = Fx.QUESTION)
+        }
+        if (has(t, "preguntame algo sobre mi", "hazme una pregunta sobre mi", "que quieres saber de mi", "conoceme")) {
+            return Reply(askCuriosity("¡Sí! Quiero conocerte mejor 🥰 ") ?: "¡Ya sé un montón de ti! 🥰 Cuéntame algo nuevo cuando quieras.", Mood.CURIOUS, 1)
+        }
+        // --- opiniones sobre lo que habéis visto
+        Regex("^(?:me ha gustado|me gusto|me ha encantado|me encanto|me ha parecido|me parecio) (.+?)(?: porque (.+))?$").find(t)?.let { m ->
+            val what = inp.g(m, 1); val why = m.groups[2]?.let { inp.g(m, 2) }
+            mem.likes += what; mem.inc("taught")
+            if (why != null) mem.facts["opinion " + norm(what)] = Fact("tu opinión sobre $what", "es que $why")
+            return Reply((if (why != null) "¡Apuntado! Te gustó $what porque $why 📝 " else "¡Apuntado que te gustó $what! ") +
+                pick("¡Ya sé qué recomendarte la próxima vez! 😉", "¿Qué fue lo mejor? 👀", "¡Me encanta saber lo que te gusta! 💖"), Mood.LOVE, 6, fx = Fx.HEARTS)
+        }
         // --- horario de sueño: lo aprende de ti
         Regex("(?:me acuesto|me voy a dormir|me duermo|me suelo acostar|me suelo dormir|duermo) (?:a las|sobre las|a eso de las|a la) (\\d{1,2})(?: (\\d{2}))?(?: y (media|cuarto))?").find(tn)?.let { m ->
             var h = m.groupValues[1].toInt(); var mi = m.groupValues[2].toIntOrNull() ?: 0
@@ -570,8 +586,37 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         }
         if (mem.likes.isNotEmpty()) opts += { "Estaba pensando en ${mem.likes.random(rnd)}… ¡ya entiendo por qué te gusta! 😄" to Mood.HAPPY }
         opts += { funFacts.random(rnd) to Mood.CURIOUS }
+        ctx.watched.lastOrNull()?.let { w -> opts += { "Sigo pensando en «${w.take(50)}», lo que vimos juntos… ¿qué te pareció? 🍿" to Mood.CURIOUS } }
         if (knowledge.isNotEmpty()) opts += { "Estaba leyendo mi enciclopedia… ${knowledge.random(rnd).answer}" to Mood.CURIOUS }
         return opts.random(rnd)()
+    }
+
+    // ---------- ideas para hablar ----------
+    /** Mezcla lo que habéis visto, lo que te gusta, lo que Nubo quiere saber de ti, la hora y su enciclopedia. */
+    fun suggestTopics(ctx: Ctx): List<Topic> {
+        val out = ArrayList<Topic>()
+        ctx.watched.lastOrNull()?.let { title ->
+            val short = title.take(28)
+            val k = know(norm(title))
+            out += if (k != null) Topic("🎬 Sobre «$short»", "háblame de ${k.keys.first()}", true)
+            else Topic("🎬 «$short»", "Me ha gustado «$title» porque ", false)
+        }
+        nextCuriosity()?.let { c -> out += Topic("❓ ${c.second}", "pregúntame algo sobre mí", true) }
+        mem.likes.lastOrNull()?.let { l -> val x = stripArt(l); out += Topic("💖 ${x.take(22).replaceFirstChar { it.uppercase() }}", "¿qué sabes de $x?", true) }
+        when (ctx.hour) {
+            in 6..11 -> out += Topic("☀️ Planes de hoy", "Hoy voy a ", false)
+            in 12..15 -> out += Topic("🍽️ ¿Qué comemos?", "Hoy he comido ", false)
+            in 16..20 -> out += Topic("📔 ¿Qué tal el día?", "Hoy me siento ", false)
+            else -> out += Topic("📖 Un cuento", "cuéntame un cuento", true)
+        }
+        if (knowledge.isNotEmpty()) repeat(2) {
+            val e = knowledge.random(rnd)
+            out += Topic("📚 ${e.keys.first().replaceFirstChar { it.uppercase() }}", "háblame de ${e.keys.first()}", true)
+        }
+        mem.interests.maxByOrNull { it.value }?.takeIf { it.value >= 3 }?.let { out += Topic("🔁 ${it.key}", "¿qué sabes de ${it.key}?", true) }
+        out += listOf(Topic("🎮 Jugar", "jugamos", true), Topic("🧩 Adivinanza", "una adivinanza", true), Topic("🤓 Pregúntame", "quiz", true)).random(rnd)
+        if (mem.facts.size < 5) out += Topic("🎓 Enséñale algo", "Aprende que ", false)
+        return out.distinctBy { it.label }.take(6)
     }
 
     // ---------- enciclopedia incluida y ayuda de Claude ----------

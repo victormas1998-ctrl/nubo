@@ -48,6 +48,16 @@
             </intent-filter>
         </activity>
         <receiver android:name=".ReminderReceiver" android:exported="false" />
+        <!-- Solo para saber qué vídeo/canción se reproduce (no lee notificaciones) -->
+        <service
+            android:name=".MediaListener"
+            android:exported="true"
+            android:label="Nubo: ver vídeos contigo"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
         <service
             android:name=".OverlayService"
             android:exported="false"

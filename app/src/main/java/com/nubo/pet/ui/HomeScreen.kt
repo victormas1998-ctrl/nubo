@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -108,6 +109,15 @@ fun HomeScreen(vm: PetViewModel) {
                 items(count = vm.messages.size) { i ->
                     val m = vm.messages[vm.messages.size - 1 - i]
                     Box(Modifier.animateItem()) { Bubble(m.text, m.fromPet, vm.look.color) }
+                }
+            }
+            // 💬 ideas para hablar: unas se envían, otras se escriben en la caja para que las completes
+            val topics = remember(vm.messages.size, vm.memVersion) { vm.topics() }
+            LazyRow(contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                item { Text("💬 Ideas", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold) }
+                items(topics) { tp ->
+                    SuggestionChip(onClick = { if (tp.send) vm.quick(tp.text) else { input = tp.text; vm.typing = true } }, label = { Text(tp.label, maxLines = 1) })
                 }
             }
             LazyRow(contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
