@@ -83,15 +83,7 @@ fun HomeScreen(vm: PetViewModel) {
                     onTap = vm::pet, onDoubleTap = vm::jump, onLongPress = vm::hug, onStroke = vm::stroke,
                 )
                 // bocadillo tipo cómic con lo último que ha dicho
-                AnimatedVisibility(
-                    visible = bubble != null, modifier = Modifier.align(Alignment.TopCenter).padding(10.dp),
-                    enter = fadeIn() + scaleIn(initialScale = 0.7f), exit = fadeOut(),
-                ) {
-                    Surface(shape = RoundedCornerShape(18.dp), color = Color.White.copy(alpha = 0.94f), modifier = Modifier.widthIn(max = 280.dp).shadow(4.dp, RoundedCornerShape(18.dp))) {
-                        Text(bubble ?: "", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Color(0xFF2B2440),
-                            maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
+                SpeechBubble(bubble, Modifier.align(Alignment.TopCenter).padding(10.dp))
                 if (vm.thinking) Surface(Modifier.align(Alignment.BottomCenter).padding(8.dp), shape = RoundedCornerShape(12.dp), color = Color.Black.copy(alpha = 0.35f)) {
                     Text("pensando…", Modifier.padding(horizontal = 10.dp, vertical = 3.dp), color = Color.White, style = MaterialTheme.typography.labelMedium)
                 }
@@ -139,6 +131,17 @@ fun HomeScreen(vm: PetViewModel) {
             }
         }
         FxLayer(vm.fx, Modifier.fillMaxSize())
+    }
+}
+
+/** Bocadillo tipo cómic (fuera de cualquier Column/Row para usar la versión genérica de AnimatedVisibility). */
+@Composable
+private fun SpeechBubble(text: String?, modifier: Modifier) {
+    AnimatedVisibility(visible = text != null, modifier = modifier, enter = fadeIn() + scaleIn(initialScale = 0.7f), exit = fadeOut()) {
+        Surface(shape = RoundedCornerShape(18.dp), color = Color.White.copy(alpha = 0.94f), modifier = Modifier.widthIn(max = 280.dp).shadow(4.dp, RoundedCornerShape(18.dp))) {
+            Text(text ?: "", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Color(0xFF2B2440),
+                maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }
 
