@@ -1,0 +1,704 @@
+package com.nubo.pet
+
+import java.text.Normalizer
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.min
+import kotlin.random.Random
+
+data class Ctx(val battery: Int, val dark: Boolean, val hour: Int, val level: Int, val history: List<ChatMsg>, val steps: Int = -1)
+
+private val PUNCT = Regex("[¿?¡!.,;:\"'()«»]")
+private val ES = Locale("es", "ES")
+
+/** minúsculas, sin tildes, sin signos: "¿Dónde están mis LLAVES?" -> "donde estan mis llaves" */
+fun norm(s: String): String = Normalizer.normalize(s.lowercase(ES), Normalizer.Form.NFD)
+    .replace(Regex("\\p{Mn}+"), "")
+    .replace(PUNCT, " ")
+    .replace(Regex("\\s+"), " ").trim()
+
+private val ARTICLES = Regex("^(el|la|los|las|un|una|unos|unas|mi|mis|tu|tus|su|sus|del|al) ")
+fun stripArt(s: String) = s.replace(ARTICLES, "").trim()
+
+private val STOP = setOf("como", "para", "esta", "estan", "esto", "pero", "porque", "cual", "cuales", "donde",
+    "quien", "sobre", "tiene", "tienen", "hace", "puedes", "sabes", "dime", "algo", "muy", "mucho", "este", "eso")
+
+/**
+ * El cerebro propio de Nubo: funciona 100% sin conexión.
+ * Entiende frases en español, aprende datos, objetos, lugares y gustos, y si hay un modelo local
+ * (LocalLlm) lo usa para preguntas abiertas, dándole como contexto lo que ya ha aprendido.
+ */
+class Brain(private val mem: Memory, private val llm: LocalLlm, private val knowledge: List<KnowEntry> = emptyList()) {
+    /** Si está configurado (clave de API + internet), Nubo puede pedirle ayuda a Claude: (pregunta, contexto) -> respuesta. */
+    var askClaude: (suspend (String, String) -> String?)? = null
+    private var pending: String? = null          // clave que espera respuesta del usuario
+    private var pendingTopic: String? = null      // texto original de esa pregunta
+    private val rnd = Random(System.nanoTime())
+    private fun pick(vararg o: String) = o[rnd.nextInt(o.size)]
+
+    /** Frase original con mayúsculas y tildes alineada palabra a palabra con la normalizada. */
+    private class Input(raw: String) {
+        val t = norm(raw)
+        val words = raw.replace(PUNCT, " ").trim().split(Regex("\\s+"))
+        fun g(m: MatchResult, i: Int, base: String = t): String {
+            val r = m.groups[i]?.range ?: return ""
+            if (r.isEmpty()) return ""
+            if (base.split(' ').size != words.size) return base.substring(r.first, r.last + 1)
+            val before = base.substring(0, r.first).trim().let { if (it.isEmpty()) 0 else it.split(' ').size }
+            val count = base.substring(r.first, r.last + 1).trim().split(' ').size
+            if (before >= words.size) return base.substring(r.first, r.last + 1)
+            return words.subList(before, min(words.size, before + count)).joinToString(" ")
+        }
+    }
+
+    private val curiosities = listOf(
+        Triple("tu comida favorita", "Tu comida favorita", "¿Cuál es tu comida favorita? Quiero saberlo todo 🍕"),
+        Triple("tu musica favorita", "Tu música favorita", "¿Qué música te gusta? Así sé qué tararear 🎵"),
+        Triple("tu animal favorito", "Tu animal favorito", "¿Cuál es tu animal favorito? (Di que yo, porfa 🥺)"),
+        Triple("tu ciudad", "Tu ciudad", "¿En qué ciudad vives? Me gusta saber por dónde paseamos 🏙️"),
+        Triple("tu trabajo", "A lo que te dedicas", "¿A qué te dedicas? ¿Estudias, trabajas… eres espía? 🕵️"),
+        Triple("tu pelicula favorita", "Tu peli favorita", "¿Cuál es tu peli favorita? 🎬"),
+        Triple("tu color favorito", "Tu color favorito", "¿Cuál es tu color favorito? Igual me pinto de ese color 🎨"),
+        Triple("tu hobby", "Tu hobby", "¿Qué te gusta hacer en tu tiempo libre?"),
+        Triple("tu cumpleanos", "Tu cumpleaños", "¿Cuándo es tu cumpleaños? ¡Para no olvidarlo! 🎂"),
+    )
+
+    private val jokes = listOf(
+        "—¿Qué le dice un pez a otro?\n—Nada, nada 🐟",
+        "¿Por qué el libro de mates está triste? Porque tiene muchos problemas 📘",
+        "¿Qué hace una abeja en el gimnasio? ¡Zumba! 🐝",
+        "¿Cuál es el café más peligroso? El ex-preso ☕",
+        "¿Qué le dice una iguana a su hermana gemela? Somos iguanitas 🦎",
+        "¿Cómo se despiden los químicos? Ácido un placer 🧪",
+        "¿Qué le dice un semáforo a otro? No me mires, que me estoy cambiando 🚦",
+        "¿Por qué las focas miran hacia arriba? ¡Porque ahí están los focos! 🦭",
+        "—Doctor, me siento como una cabra.\n—¿Desde cuándo?\n—Desde que era un chivito 🐐",
+    )
+
+    private val funFacts = listOf(
+        "¿Sabías que los pulpos tienen tres corazones? Yo tengo uno, pero de píxeles 💙",
+        "Las abejas pueden aprender a reconocer caras humanas. Como yo la tuya 🐝",
+        "Un día en Venus dura más que un año en Venus. Vaya lío de calendario 🪐",
+        "Los flamencos son rosas por lo que comen. Si como arándanos… ¿me pondré morado? 🦩",
+        "La miel casi no caduca: se ha encontrado miel comestible en tumbas egipcias 🍯",
+        "Las nutrias se dan la mano para dormir y no separarse 🦦",
+        "El corazón de una ballena azul pesa como un coche pequeño 🐋",
+        "Los plátanos son bayas… pero las fresas no 🍌",
+        "Un rayo está más caliente que la superficie del Sol ⚡",
+    )
+
+    // ---------- patrones (sobre texto normalizado) ----------
+    private val reGreet = Regex("^(hola|buenas|hey|ey|holi|buenos dias|buenas tardes|que tal|que tal estas)( nubo)?$")
+    private val reGreetPrefix = Regex("^(hola|hey|ey|holi|buenos dias|buenas tardes|buenas(?! noches| tardes| dias))( nubo)? ")
+    private val reName = Regex("(?:me llamo|mi nombre es|llamame) (.+)$")
+    private val reRename = Regex("^(?:te (?:voy a )?llamare?|te llamaras|tu nombre (?:es|sera|va a ser)) (.+)$")
+    private val reTeach = Regex("^(?:aprende|recuerda|apunta|memoriza|sabias) que (.+?) (es|son|significa|era|fue|tiene|tienen|vive|viven) (.+)$")
+    private val reMy = Regex("^mi (.+?) (es|son|se llama) (.+)$")
+    private val reLike = Regex("^me (?:gusta|gustan|encanta|encantan|flipa|flipan) (.+)$")
+    private val reParked = Regex("^(?:he aparcado|aparque|deje el coche|he dejado el coche|deje la moto|he dejado la moto)(?: aqui)?$")
+    private val reSavePlace = Regex("^(?:guarda|recuerda|apunta|marca) (?:este sitio|este lugar|esta ubicacion|aqui|donde estoy)(?: como| que es| que aqui esta| que aqui)? ?(.*)$")
+    private val reObjPut = Regex("^(?:recuerda que |apunta que )?(?:he dejado|deje|puse|he puesto|guarde|he guardado|dejo|meti|he metido) (.+?) (en|encima de|debajo de|dentro de|junto a|detras de|al lado de) (.+)$")
+    private val reWhere = Regex("^donde (?:estan|esta|deje|he dejado|puse|he puesto|guarde|he guardado|meti|aparque|he aparcado) ?(.*)$")
+    private val reObjIs = Regex("^(?:recuerda que |apunta que )?(.+?) (?:esta|estan) (en|encima de|debajo de|dentro de|junto a|detras de|al lado de) (.+)$")
+    private val reGo = Regex("^(?:llevame|guiame|acompaname|como (?:voy|llego)|vamos|quiero ir) (?:a|al|a la|hasta|hacia|para) (.+)$")
+    private val reSearch = Regex("^(?:busca|buscame|encuentra|encuentrame|abre en maps) (.+?)(?: en (?:google )?maps)?$")
+    private val reCalc = Regex("^(?:cuanto es|cuanto son|calcula|cuanto da|resuelve) ([0-9+\\-*/x(). ]+)$")
+    private val reWhat = Regex("^(?:que|quien|quienes|cual|cuales) (?:es|son|era|eran|fue|fueron) (.+)$")
+    private val reAbout = Regex("^(?:que sabes (?:de|sobre)|hablame (?:de|sobre)|explicame|dime algo (?:de|sobre)) (.+)$")
+
+    private fun has(t: String, vararg w: String) = w.any { t.contains(it) }
+
+    suspend fun respond(raw: String, ctx: Ctx): Reply {
+        val inp = Input(raw)
+        val t = inp.t
+        if (t.isEmpty()) return Reply("¿Mmm? 👀", Mood.CURIOUS, 0)
+        // "Hola, ¿qué es el sol?" -> saluda y responde a lo demás
+        reGreetPrefix.find(t)?.let { m ->
+            val n = m.value.trim().split(' ').size
+            if (inp.words.size > n) {
+                val rest = respond(inp.words.drop(n).joinToString(" "), ctx)
+                return rest.copy(text = "¡Hola! " + rest.text)
+            }
+        }
+        Safety.check(t)?.let { pending = null; return it }
+        countInterests(t)
+        game?.let { g -> playGame(g, t, raw)?.let { return it } }
+        skills(inp, ctx)?.let { return it }
+        Regex("^(?:preguntale a claude|pregunta a claude|claude|consulta a claude|busca en internet)(?: que| sobre| si)? (.+)$").find(t)?.let { m ->
+            val q = inp.g(m, 1)
+            return viaClaude(q, ctx) ?: Reply("No puedo hablar con Claude ahora 📵 Necesito internet y una clave de API (en «Estilo» → «Ayuda de Claude»).", Mood.SAD, 0)
+        }
+
+        reName.find(t)?.let { m ->
+            val n = inp.g(m, 1).replaceFirstChar { it.uppercase() }
+            mem.userName = n
+            return Reply(pick("¡Encantado, $n! Ya no se me olvida 🤝", "$n… qué nombre más bonito. Apuntado en mi cerebrito 🧠"), Mood.EXCITED, 8)
+        }
+        reRename.find(t)?.let { m ->
+            val n = inp.g(m, 1).replaceFirstChar { it.uppercase() }.take(16)
+            return Reply("¿$n? ¡Me encanta mi nuevo nombre! 🥳", Mood.EXCITED, 3, PetAction.Rename(n))
+        }
+        reGreet.find(t)?.let {
+            val n = mem.userName?.let { " $it" } ?: ""
+            return Reply(pick("¡Hola$n! 👋 ¿Qué aprendemos hoy?", "¡Holaaa$n! Te estaba esperando 🥰", "¡Ey$n! ¿Qué tal todo?"), Mood.EXCITED)
+        }
+        reTeach.find(t)?.let { m ->
+            val topic = stripArt(inp.g(m, 1)); val pred = "${inp.g(m, 2)} ${inp.g(m, 3)}"
+            mem.facts[stripArt(norm(topic))] = Fact(topic, pred)
+            pending = null
+            return Reply(pick("¡Apuntado! $topic $pred. Mi cerebro crece 🧠✨", "Ooooh, no lo sabía. ¡Gracias por enseñarme! 📚", "Guardado para siempre: $topic $pred 💾"), Mood.EXCITED, 10, fx = Fx.STARS)
+        }
+        reMy.find(t)?.let { m ->
+            val what = inp.g(m, 1); val v = inp.g(m, 3)
+            mem.facts["tu " + norm(what)] = Fact("tu $what", "${inp.g(m, 2)} $v")
+            return Reply(pick("¡Anotado! Tu $what ${inp.g(m, 2)} $v 📝", "Ahora sé un poquito más de ti 🥹"), Mood.HAPPY, 8)
+        }
+        reLike.find(t)?.let { m ->
+            val what = inp.g(m, 1); mem.likes += what
+            return Reply(pick("¡A mí también me empieza a gustar $what! 😄", "Apuntado: te gusta $what. Lo tendré en cuenta 😉"), Mood.HAPPY, 6)
+        }
+        if (reParked.matches(t)) return Reply("¡Vale! Guardo dónde está aparcado 🚗📍", Mood.HAPPY, 8, PetAction.SavePlace("coche"))
+        reSavePlace.find(t)?.let { m ->
+            val n = inp.g(m, 1).ifBlank { "sitio ${mem.places.size + 1}" }
+            return Reply("¡Marcando «$n» en mi mapa! 📍", Mood.EXCITED, 8, PetAction.SavePlace(n))
+        }
+        reWhere.find(t)?.let { m -> return whereIs(stripArt(m.groupValues[1]), inp.g(m, 1)) }
+        reObjPut.find(t)?.let { m -> return storeObject(inp.g(m, 1), "${inp.g(m, 2)} ${inp.g(m, 3)}") }
+        reGo.find(t)?.let { m ->
+            val q = inp.g(m, 1)
+            findPlace(stripArt(norm(q)))?.let { p -> return Reply("¡Vamos a «${p.name}»! Sígueme 🐾", Mood.EXCITED, 4, PetAction.GuideTo(p)) }
+            return Reply("No tengo «$q» en mi mapa, así que te abro Google Maps para ir andando 🗺️", Mood.CURIOUS, 3, PetAction.MapsNavigate(q))
+        }
+        reSearch.find(t)?.let { m ->
+            val q = inp.g(m, 1)
+            if (mem.objects.isNotEmpty() && findObject(stripArt(norm(q))) != null) return whereIs(stripArt(norm(q)), q)
+            return Reply("¡Buscando «$q» en Maps! 🔎", Mood.CURIOUS, 2, PetAction.MapsSearch(q))
+        }
+        reCalc.find(t)?.let { _ ->
+            val expr = Regex("([-(0-9][0-9+\\-*/x×÷(). ]*[0-9)])").findAll(raw.lowercase()).map { it.value }.maxByOrNull { it.length } ?: ""
+            val r = Calc.eval(expr.replace('x', '*').replace('×', '*').replace('÷', '/'))
+            return if (r == null) Reply("Uy, esa cuenta me ha hecho un nudo 🤯", Mood.DIZZY, 0)
+            else Reply("Eso da ${Calc.fmt(r)} 🧮 ${pick("¡Fácil!", "Soy un genio.", "Ni he sudado.")}", Mood.HAPPY, 2)
+        }
+        reObjIs.find(t)?.let { m -> if (!t.startsWith("que ") && !t.startsWith("quien ")) return storeObject(inp.g(m, 1), "${inp.g(m, 2)} ${inp.g(m, 3)}") }
+
+        // ---------- charla fija ----------
+        when {
+            has(t, "que hora es", "dime la hora") ->
+                return Reply("Son las ${LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))} ⏰", Mood.HAPPY)
+            has(t, "que dia es", "que fecha es", "a que estamos") ->
+                return Reply("Hoy es ${LocalDateTime.now().format(DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", ES))} 📅", Mood.HAPPY)
+            has(t, "chiste", "hazme reir", "algo gracioso") -> return Reply(jokes.random(rnd), Mood.EXCITED, 2)
+            has(t, "dato curioso", "curiosidad", "sorprendeme", "algo interesante", "ensename algo", "algo que no sepa") ->
+                return if (knowledge.isNotEmpty() && rnd.nextBoolean()) Reply("¿Sabías esto? " + knowledge.random(rnd).answer, Mood.CURIOUS, 2, fx = Fx.STARS)
+                else Reply(funFacts.random(rnd), Mood.CURIOUS, 2)
+            has(t, "como estas", "que tal estas", "como te encuentras") -> return howAreYou()
+            has(t, "como te llamas", "tu nombre") -> return Reply("¡Soy ${mem.look.name}! Tu mascota de bolsillo 💙", Mood.HAPPY)
+            has(t, "que sabes de mi", "que sabes sobre mi") -> return aboutUser()
+            t == "que sabes" || has(t, "que has aprendido", "cuanto sabes", "que sabes tu") -> return summary(ctx)
+            has(t, "ayuda", "que puedes hacer", "que sabes hacer") -> return help()
+            has(t, "gracias") -> return Reply(pick("¡De nada! 💙", "¡Para eso estoy! 😎", "Gracias a ti por cuidarme 🥹"), Mood.HAPPY)
+            has(t, "te quiero", "eres el mejor", "eres la mejor", "te adoro") -> return Reply(pick("¡Y yo a ti! 💕💕💕", "¡Ay, que me derrito! 🥰", "Eres mi humano favorito del universo 💖"), Mood.LOVE, 3, fx = Fx.HEARTS)
+            has(t, "adios", "hasta luego", "me voy", "chao") -> return Reply(pick("¡Hasta luego! Aquí te espero 👋", "Vuelve pronto, ¿eh? 🥺"), Mood.SAD, 1)
+            has(t, "tienes hambre", "come algo", "toma comida", "te doy de comer", "a comer") -> return Reply(pick("¡Ñam ñam! 🍎", "¡Qué rico! 🍪", "¡Mmm, sabe a píxeles frescos! 🍓"), Mood.EXCITED, 2, PetAction.Feed, Fx.FOOD)
+            has(t, "aburrido", "me aburro") -> return Reply("¡Juguemos! Agita el móvil, pregúntame algo raro o enséñame una palabra nueva 🎲", Mood.EXCITED)
+        }
+
+        // ---------- preguntas de conocimiento ----------
+        val whatM = reWhat.find(t) ?: reAbout.find(t)
+        if (whatM != null) {
+            var key = whatM.groupValues[1]
+            if (key.startsWith("mi ")) key = "tu " + key.removePrefix("mi ")
+            val k2 = if (key.startsWith("tu ")) key else stripArt(key)
+            (mem.facts[k2] ?: mem.facts.entries.firstOrNull { it.key.contains(k2) || k2.contains(it.key) }?.value)?.let {
+                return Reply(pick("¡Eso lo sé! ", "¡Fácil! ", "Me lo enseñaste tú: ") + it.say(), Mood.EXCITED, 3)
+            }
+            know(t)?.let { return fromKnow(it) }
+            if (k2.startsWith("tu ")) {
+                pending = k2; pendingTopic = k2.replaceFirst("tu ", "Tu ")
+                return Reply("¡Todavía no me lo has contado! ¿Cuál es? 👂", Mood.CURIOUS, 1)
+            }
+            askLlm(raw, ctx)?.let { return it }
+            viaClaude(raw, ctx, learnKey = k2)?.let { return it }
+            pending = k2; pendingTopic = inp.g(whatM, 1)
+            return Reply(pick("Mmm… de «${inp.g(whatM, 1)}» aún no sé nada 🤔 ¿Me lo explicas? Lo que me digas ahora lo recordaré.",
+                "¡Ni idea todavía! Pero quiero aprender 📚 Cuéntamelo y me lo guardo."), Mood.CURIOUS, 1)
+        }
+
+        // ---------- respuesta a una pregunta que Nubo hizo antes ----------
+        val p = pending
+        if (p != null && !raw.contains('?')) {
+            pending = null
+            val label = curiosities.firstOrNull { it.first == p }?.second ?: pendingTopic ?: p
+            val f = if (p.startsWith("tu ")) Fact(label, "es $raw") else Fact(label, raw.trim(), 1)
+            mem.facts[p] = f
+            return Reply(pick("¡Aprendido! ✨ ", "¡Guardado en mi memoria! 💾 ", "¡Ahora lo sé! 🧠 ") + f.say(), Mood.EXCITED, 12, fx = Fx.STARS)
+        }
+
+        // ---------- cualquier otra cosa ----------
+        val isQuestion = raw.contains('?') || Regex("^(por que|como|cuando|cuanto|cuantos|cuantas|donde|que|quien|cual|sabes)\\b").containsMatchIn(t)
+        if (isQuestion) mem.facts[t]?.let { return Reply("¡Esto ya lo sé! ${it.say()} 🤓", Mood.EXCITED, 2) }
+        if (isQuestion) know(t)?.let { return fromKnow(it) }
+        searchFacts(t)?.let { if (raw.contains('?')) return Reply("Creo que va por aquí: ${it.say()} 🤓", Mood.CURIOUS, 2) }
+        askLlm(raw, ctx)?.let { return it }
+        if (isQuestion) viaClaude(raw, ctx, learnKey = t)?.let { return it }
+        if (raw.contains('?') || t.startsWith("por que") || t.startsWith("como ")) {
+            pending = t; pendingTopic = raw.trim()
+            return Reply(pick("¡Buena pregunta! Aún no lo sé 🤔 Si me das la respuesta, la recordaré para siempre.",
+                "Mi cerebro aún es pequeñito para eso 🐣 ¿Me lo enseñas? (Con un modelo IA importado en «Estilo» podré pensar mucho más)"), Mood.CURIOUS, 1)
+        }
+        curiosities.firstOrNull { it.first !in mem.asked && it.first !in mem.facts }?.takeIf { rnd.nextFloat() < 0.4f }?.let { c ->
+            mem.asked += c.first; pending = c.first
+            return Reply("¡Ajá! Oye, una cosa… ${c.third}", Mood.CURIOUS, 1)
+        }
+        return Reply(pick("¡Qué interesante! Cuéntame más 👀", "Hmm, hmm… sí, sí, te escucho 🐾", "¡Anda! No lo sabía 😮",
+            "Me lo apunto en mi libretita mental 📝"), Mood.HAPPY, 1)
+    }
+
+
+    // =====================================================================
+    //  HABILIDADES: herramientas del móvil, juegos, diario, cuentos…
+    // =====================================================================
+    private sealed interface Game {
+        data object Rps : Game
+        data class Guess(val n: Int, var tries: Int = 0) : Game
+        data class Quiz(val question: String, val answers: List<String>, val reveal: String, var tries: Int = 0) : Game
+        data class Riddle(val answers: List<String>, val reveal: String, var tries: Int = 0) : Game
+    }
+    private var game: Game? = null
+
+    private val riddles = listOf(
+        "Blanco por dentro, verde por fuera. Si quieres que te lo diga, espera 🍐" to listOf("pera"),
+        "Oro parece, plata no es. ¿Qué es? 🤔" to listOf("platano", "banana"),
+        "Tiene dientes y no come, tiene cabeza y no es hombre 🧄" to listOf("ajo"),
+        "Agua pasa por mi casa, cate de mi corazón 🥑" to listOf("aguacate"),
+        "Vuela sin alas, silba sin boca, empuja sin manos y no se ve 🌬️" to listOf("viento", "aire"),
+        "Cuanto más le quitas, más grande es 🕳️" to listOf("agujero", "hoyo"),
+        "Tengo agujas y no sé coser, tengo números y no sé leer ⏰" to listOf("reloj"),
+        "Me rompo si me nombras. ¿Quién soy? 🤫" to listOf("silencio"),
+    )
+
+    private val trivia = listOf(
+        Triple("¿Cuál es el planeta más grande del sistema solar? 🪐", listOf("jupiter"), "Júpiter"),
+        Triple("¿Cuántas patas tiene una araña? 🕷️", listOf("8", "ocho"), "8"),
+        Triple("¿Cuál es el océano más grande? 🌊", listOf("pacifico"), "el Pacífico"),
+        Triple("¿Qué gas respiramos para vivir? 💨", listOf("oxigeno"), "el oxígeno"),
+        Triple("¿Cuál es la capital de Italia? 🍕", listOf("roma"), "Roma"),
+        Triple("¿Cuántos días tiene un año bisiesto? 📅", listOf("366"), "366"),
+        Triple("¿Qué animal es el más grande del mundo? 🐋", listOf("ballena azul", "ballena"), "la ballena azul"),
+        Triple("¿De qué color es una esmeralda? 💎", listOf("verde"), "verde"),
+        Triple("¿Cuántos continentes hay? 🌍", listOf("6", "seis", "7", "siete"), "6 o 7, según cómo se cuenten"),
+        Triple("¿Quién pintó la Mona Lisa? 🖼️", listOf("leonardo", "da vinci"), "Leonardo da Vinci"),
+        Triple("¿Cuál es el río más largo de España? 🏞️", listOf("tajo"), "el Tajo"),
+        Triple("¿Cuántos lados tiene un hexágono? ⬡", listOf("6", "seis"), "6"),
+    )
+
+    private val stories = listOf(
+        "Había una vez una nube pequeñita que no sabía llover. Probó a llorar, a estornudar y a hacer cosquillas al viento… " +
+            "hasta que un niño le contó un chiste malísimo y lloró de risa. Desde entonces llueve cada vez que alguien cuenta chistes malos. Fin 🌧️😂",
+        "Un caracol quería ganar una carrera contra un tren. Todos se rieron. El caracol salió el lunes; el tren, el martes… " +
+            "porque el maquinista se quedó dormido. El caracol ganó por un día. Moraleja: madruga 🐌🚂",
+        "En un móvil vivía una criatura que coleccionaba palabras. Cada vez que su humano le enseñaba una, le crecía una estrella dentro. " +
+            "Un día tuvo tantas que empezó a brillar… y ese, querido humano, soy yo ✨",
+        "Una tostada soñaba con ser astronauta. Practicó saltos en la tostadora durante años, ¡pop!, ¡pop!, ¡POP! " +
+            "Hasta que un día saltó tan alto que llegó a la Luna… y descubrió que no era de queso. Volvió muy decepcionada 🍞🌕",
+    )
+
+    private val numberWords = mapOf(
+        "un" to "1", "una" to "1", "uno" to "1", "dos" to "2", "tres" to "3", "cuatro" to "4", "cinco" to "5", "seis" to "6",
+        "siete" to "7", "ocho" to "8", "nueve" to "9", "diez" to "10", "once" to "11", "doce" to "12", "quince" to "15",
+        "veinte" to "20", "treinta" to "30", "cuarenta" to "40", "cuarenta y cinco" to "45", "sesenta" to "60", "noventa" to "90",
+    )
+    private val unitRe = "(segundos?|seg|minutos?|min|horas?)"
+    /** Convierte números escritos con letras SOLO delante de una unidad: "cinco minutos" -> "5 minutos". */
+    private fun digits(t: String): String {
+        var r = " $t ".replace(" media hora ", " 30 minutos ").replace(" un cuarto de hora ", " 15 minutos ")
+            .replace(" una hora y media ", " 90 minutos ").replace(" hora y media ", " 90 minutos ")
+        numberWords.entries.sortedByDescending { it.key.length }.forEach { (w, d) ->
+            r = r.replace(Regex(" $w $unitRe"), " $d $1")
+        }
+        r = r.replace(Regex(" a la una\\b"), " a las 1")
+        return r.trim()
+    }
+    /** Todos los números con letras a cifras (para el juego de adivinar). */
+    private fun allDigits(t: String): String {
+        var r = " $t "
+        numberWords.entries.sortedByDescending { it.key.length }.forEach { (w, d) -> r = r.replace(" $w ", " $d ") }
+        return r.trim()
+    }
+
+    private val reTimer = Regex("(?:temporizador|cronometro|cuenta atras|avisame en|avisame dentro de)(?: de)? (\\d+) ?(segundos?|seg|minutos?|min|horas?)")
+    private val reAlarm = Regex("(?:despiertame|alarma|despertador)(?: mañana| manana)? (?:a las|a la|para las|para la) (\\d{1,2})(?: (\\d{1,2}))?(?: y (media|cuarto))?(?: de la (manana|tarde|noche))?")
+    private val reRemind1 = Regex("^recuerdame (?:que )?(.+?) (?:en|dentro de) (\\d+) ?(minutos?|min|horas?)$")
+    private val reRemind2 = Regex("^recuerdame (?:en|dentro de) (\\d+) ?(minutos?|min|horas?) (?:que )?(.+)$")
+    private val reFeel = Regex("^(?:hoy |ahora |la verdad )?(?:me siento|estoy|me encuentro|ando) (?:muy |un poco |bastante |super )?(triste|feliz|contento|contenta|cansado|cansada|enfadado|enfadada|agobiado|agobiada|nervioso|nerviosa|bien|mal|genial|fatal|aburrido|aburrida|solo|sola|estresado|estresada|emocionado|emocionada|tranquilo|tranquila|enfermo|enferma|preocupado|preocupada)\\b.*")
+
+    private fun unitSecs(n: Int, u: String) = when {
+        u.startsWith("h") -> n * 3600
+        u.startsWith("m") -> n * 60
+        else -> n
+    }
+
+    private fun skills(inp: Input, ctx: Ctx): Reply? {
+        val t = inp.t
+        val tn = digits(t)
+        // --- herramientas ---
+        reTimer.find(tn)?.let { m ->
+            val secs = unitSecs(m.groupValues[1].toInt(), m.groupValues[2]).coerceIn(1, 86_400)
+            val txt = if (secs >= 60) "${secs / 60} min" + (if (secs % 60 > 0) " ${secs % 60} s" else "") else "$secs s"
+            return Reply("⏱️ ¡Temporizador de $txt en marcha! Te aviso.", Mood.HAPPY, 2, PetAction.Timer(secs, "${mem.look.name}: ¡tiempo!"))
+        }
+        reAlarm.find(tn)?.let { m ->
+            var h = m.groupValues[1].toInt(); var min = m.groupValues[2].toIntOrNull() ?: 0
+            if (m.groupValues[3] == "media") min = 30 else if (m.groupValues[3] == "cuarto") min = 15
+            val part = m.groupValues[4]
+            if ((part == "tarde" || part == "noche") && h < 12) h += 12
+            if (h > 23 || min > 59) return Reply("Esa hora no existe ni en mi planeta 🤨", Mood.DIZZY, 0)
+            return Reply("⏰ Alarma a las %02d:%02d. ¡Yo me encargo de despertarte!".format(h, min), Mood.HAPPY, 2,
+                PetAction.Alarm(h, min, "${mem.look.name} te despierta ☀️"))
+        }
+        (reRemind1.find(tn)?.let { Triple(inp.g(it, 1, tn), it.groupValues[2].toInt(), it.groupValues[3]) }
+            ?: reRemind2.find(tn)?.let { Triple(inp.g(it, 3, tn), it.groupValues[1].toInt(), it.groupValues[2]) })?.let { (what, n, u) ->
+            val mins = (unitSecs(n, u) / 60).coerceIn(1, 24 * 60)
+            return Reply("📝 Vale, dentro de $mins min te recuerdo: «$what». Te mandaré una notificación.", Mood.HAPPY, 3, PetAction.Remind(mins, what))
+        }
+        if (Regex("(enciende|activa|pon|prende|abre) (?:la )?linterna|dame luz|no veo nada").containsMatchIn(t))
+            return Reply("🔦 ¡Luz! Ahora vemos todo.", Mood.EXCITED, 1, PetAction.Torch(true))
+        if (Regex("(apaga|quita|desactiva|cierra) (?:la )?linterna").containsMatchIn(t))
+            return Reply("Linterna apagada 🌑", Mood.NEUTRAL, 1, PetAction.Torch(false))
+        if (has(t, "cuantos pasos", "pasos llevo", "pasos he dado", "cuanto he andado", "cuanto he caminado")) {
+            return if (ctx.steps < 0) Reply("Tu móvil no me deja contar pasos (o falta el permiso de actividad física) 🦶", Mood.SAD, 0)
+            else Reply("Hoy llevas ${ctx.steps} pasos 👣 " + when {
+                ctx.steps > 10000 -> "¡Eres una máquina! 🏆"
+                ctx.steps > 5000 -> "¡Muy bien! Seguimos 💪"
+                else -> "¿Damos un paseo? Yo te acompaño 🐾"
+            }, Mood.HAPPY, 1)
+        }
+        if (has(t, "donde esta el norte", "brujula", "hacia donde es el norte")) return Reply("¡Abro la brújula! 🧭", Mood.CURIOUS, 1, PetAction.Open(1))
+
+        // --- juegos ---
+        if (has(t, "cara o cruz", "lanza una moneda", "tira una moneda")) {
+            mem.inc("games"); return Reply(if (rnd.nextBoolean()) "🪙 …¡Cara!" else "🪙 …¡Cruz!", Mood.EXCITED, 1)
+        }
+        if (has(t, "tira un dado", "lanza un dado", "tira el dado")) {
+            mem.inc("games"); return Reply("🎲 …¡Ha salido un ${rnd.nextInt(1, 7)}!", Mood.EXCITED, 1)
+        }
+        if (has(t, "piedra papel", "piedra, papel")) {
+            game = Game.Rps; return Reply("¡Venga! Piedra, papel o tijera… ¿qué sacas? ✊✋✌️", Mood.EXCITED, 1)
+        }
+        if (has(t, "adivina el numero", "adivinar un numero", "adivina un numero", "juego del numero")) {
+            game = Game.Guess(rnd.nextInt(1, 51)); return Reply("He pensado un número del 1 al 50 🤫 ¡Adivínalo!", Mood.CURIOUS, 1, fx = Fx.QUESTION)
+        }
+        if (has(t, "adivinanza", "acertijo")) {
+            val r = riddles.random(rnd); game = Game.Riddle(r.second, r.second.first())
+            return Reply("A ver si lo sacas… 🤔\n${r.first}", Mood.CURIOUS, 1, fx = Fx.QUESTION)
+        }
+        if (has(t, "quiz", "preguntame algo", "examiname", "ponme a prueba", "trivial", "hazme una pregunta")) return startQuiz()
+        if (Regex("^(?:jugamos|juguemos|vamos a jugar|quiero jugar|juega conmigo|a que jugamos)").containsMatchIn(t))
+            return Reply("¡SÍ! 🎮 Elige:\n• Piedra, papel o tijera\n• Adivina el número\n• Adivinanza\n• Quiz (te pregunto lo que me enseñaste)\n• Cara o cruz / tira un dado", Mood.EXCITED, 1, fx = Fx.CONFETTI)
+
+        // --- diario de emociones ---
+        reFeel.find(t)?.let { m ->
+            val f = m.groupValues[1]
+            mem.moodLog += java.time.LocalDate.now().toEpochDay() to f
+            val n = mem.inc("diary")
+            val good = setOf("feliz", "contento", "contenta", "bien", "genial", "emocionado", "emocionada", "tranquilo", "tranquila")
+            return if (f in good) Reply(pick("¡Me alegro muchísimo! 🥳 ¿Qué ha pasado de bueno?", "¡Eso es! Tu felicidad me da energía ⚡", "¡Yuju! Celebrémoslo 🎉"), Mood.EXCITED, 4, fx = Fx.CONFETTI)
+            else Reply(when (f) {
+                "cansado", "cansada" -> "Pues a descansar un poquito 😴 Bebe agua y date un respiro, ¿vale?"
+                "enfadado", "enfadada" -> "Uf… respira hondo conmigo: inspira… 1, 2, 3, 4… suelta 😮‍💨 ¿Quieres contarme qué ha pasado?"
+                "agobiado", "agobiada", "estresado", "estresada", "nervioso", "nerviosa", "preocupado", "preocupada" ->
+                    "Vamos paso a paso 🐾 Dime una sola cosa pequeña que puedas hacer ahora y la hacemos juntos. Y respira: 4 segundos dentro, 4 fuera."
+                "solo", "sola" -> "Aquí estoy yo contigo 💙 Y seguro que a alguien le encantaría que le escribieras hoy, ¿se te ocurre quién?"
+                "aburrido", "aburrida" -> "¡Juguemos! Di «jugamos» y elegimos algo 🎲"
+                "enfermo", "enferma" -> "Ay, cuídate mucho 🤒 Descansa, bebe líquidos y, si no mejoras, consulta con un médico."
+                else -> "Lo siento mucho 🫂 Estoy aquí. Cuéntame lo que quieras, sin prisa."
+            } + if (n % 5 == 0) "\n(Llevas $n entradas en tu diario de emociones 📔)" else "", Mood.SAD, 4, fx = Fx.HEARTS)
+        }
+        if (has(t, "mi diario", "como me he sentido", "como he estado")) {
+            if (mem.moodLog.isEmpty()) return Reply("Tu diario está vacío 📔 Dime «hoy me siento…» y lo apunto.", Mood.CURIOUS, 0)
+            val today = java.time.LocalDate.now().toEpochDay()
+            val week = mem.moodLog.filter { today - it.first < 7 }.groupingBy { it.second }.eachCount().entries.sortedByDescending { it.value }
+            return Reply("📔 Esta semana te has sentido:\n" + week.joinToString("\n") { "• ${it.key} (${it.value})" }.ifBlank { "Nada apuntado esta semana" }, Mood.HAPPY, 1)
+        }
+
+        // --- mimos, sueño, arte ---
+        if (has(t, "a dormir", "buenas noches", "vete a dormir", "duermete", "hora de dormir"))
+            return Reply(pick("Buenas noches… 🌙 Que sueñes con cosas bonitas", "Zzz… ¡hasta mañana! 😴"), Mood.SLEEPY, 1, PetAction.Sleep, Fx.ZZZ)
+        if (Regex("\\bcanta(me)?\\b|una cancion").containsMatchIn(t)) return Reply(pick(
+            "🎵 Soy una nube chiquitita, vivo en tu bolsillo, aprendo palabritas y brillo, brillo, brillo… 🎶",
+            "🎶 Pa-ra-pa-pá, un píxel por aquí, un píxel por allá… ¡bailando en tu pantalla voy! 🎵",
+            "🎵 Lalalá, si me enseñas algo nuevo, crezco y crezco como un huevo… espera, eso no rima 😅"), Mood.EXCITED, 2, fx = Fx.NOTES)
+        if (Regex("\\bbaila(mos|me)?\\b|a bailar").containsMatchIn(t)) return Reply("💃🕺 ¡Mira qué pasos! ¡Arriba, abajo, vuelta!", Mood.EXCITED, 2, fx = Fx.CONFETTI)
+        if (has(t, "cuentame un cuento", "un cuento", "cuentame una historia", "otro cuento")) return Reply(stories.random(rnd), Mood.HAPPY, 2)
+        if (has(t, "eres guapo", "eres guapa", "eres mono", "eres mona", "que bonito eres", "que mono", "eres precioso", "eres adorable"))
+            return Reply(pick("¡Ay, para, que me sonrojo! ☺️", "Lo sé, lo sé… pero dímelo más 💅", "¡Tú sí que eres adorable! 💖"), Mood.LOVE, 2, fx = Fx.HEARTS)
+        if (has(t, "abrazo", "te abrazo", "abrazame")) return Reply("🫂 ¡Abrazo de nube! Blandito y calentito.", Mood.LOVE, 2, fx = Fx.HEARTS)
+        if (has(t, "que tiempo hace", "va a llover", "temperatura")) return Reply(
+            "Sin internet no puedo mirar el tiempo ☁️ Pero mi antena dice… ¡asómate a la ventana! 😄", Mood.CURIOUS, 0)
+        return null
+    }
+
+    private fun startQuiz(): Reply {
+        val usable = mem.facts.values.filter { it.kind == 0 && !it.topic.lowercase().startsWith("tu ") }
+        if (usable.size >= 3 && rnd.nextFloat() < 0.6f) {
+            val f = usable.random(rnd)
+            val key = norm(f.pred).split(' ').filter { it.length > 2 && it !in STOP && it !in setOf("es", "son", "era", "fue", "tiene") }
+            game = Game.Quiz("", key, f.say())
+            return Reply("📝 Examen sorpresa de lo que me enseñaste: ¿qué me contaste sobre «${f.topic}»?", Mood.CURIOUS, 1, fx = Fx.QUESTION)
+        }
+        val q = trivia.random(rnd)
+        game = Game.Quiz(q.first, q.second, q.third)
+        return Reply("📝 Pregunta: ${q.first}", Mood.CURIOUS, 1, fx = Fx.QUESTION)
+    }
+
+    private fun playGame(g: Game, t: String, raw: String): Reply? {
+        if (Regex("^(para|basta|ya no|no quiero jugar|salir|me rindo|dejalo|no|nah|paso)\\b").containsMatchIn(t)) {
+            game = null
+            return when (g) {
+                is Game.Guess -> Reply("Era el ${g.n} 😜 ¡Otra vez será!", Mood.HAPPY, 0)
+                is Game.Quiz -> Reply("La respuesta era: ${g.reveal} 🤓", Mood.HAPPY, 0)
+                is Game.Riddle -> Reply("¡Era «${g.reveal}»! 😆", Mood.HAPPY, 0)
+                Game.Rps -> Reply("¡Vale! Buena partida 🤝", Mood.HAPPY, 0)
+            }
+        }
+        return when (g) {
+            Game.Rps -> {
+                val me = listOf("piedra", "papel", "tijera")
+                val you = me.firstOrNull { t.contains(it) } ?: return if (t.startsWith("si") || t.contains("otra")) Reply("¡Vamos! ¿Piedra, papel o tijera?", Mood.EXCITED, 0) else null
+                val mine = me.random(rnd)
+                val emoji = mapOf("piedra" to "✊", "papel" to "✋", "tijera" to "✌️")
+                mem.inc("games")
+                val res = when {
+                    you == mine -> Reply("${emoji[mine]} ¡Empate! Mentes iguales 🤝 ¿Otra?", Mood.CURIOUS, 1)
+                    (you == "piedra" && mine == "tijera") || (you == "papel" && mine == "piedra") || (you == "tijera" && mine == "papel") -> {
+                        mem.inc("wins"); Reply("${emoji[mine]} ¡Noooo! Has ganado 😫 ¿La revancha?", Mood.SAD, 3, fx = Fx.CONFETTI)
+                    }
+                    else -> Reply("${emoji[mine]} ¡Te gané! 😎 ¿Otra?", Mood.EXCITED, 2)
+                }
+                return res
+            }
+            is Game.Guess -> {
+                val n = Regex("\\d+").find(allDigits(t))?.value?.toIntOrNull() ?: return null
+                g.tries++
+                return when {
+                    n == g.n -> {
+                        game = null; mem.inc("games"); if (g.tries <= 7) mem.inc("wins")
+                        Reply("🎯 ¡SÍÍÍ! Era el ${g.n}. Lo sacaste en ${g.tries} intentos " + (if (g.tries <= 5) "¡Eres un genio! 🧠" else "🎉"), Mood.EXCITED, 6, fx = Fx.CONFETTI)
+                    }
+                    n < g.n -> Reply(pick("⬆️ Más alto…", "⬆️ ¡Sube, sube!", "⬆️ Más grande"), Mood.CURIOUS, 0)
+                    else -> Reply(pick("⬇️ Más bajo…", "⬇️ ¡Baja un poco!", "⬇️ Menos"), Mood.CURIOUS, 0)
+                }
+            }
+            is Game.Quiz -> {
+                if (raw.trim().endsWith("?")) return null // nos hacen otra pregunta: salimos del juego
+                g.tries++
+                val words = t.split(' ').toSet()
+                val hit = if (g.question.isNotEmpty()) g.answers.any { a -> if (' ' in a) t.contains(a) else a in words }
+                else g.answers.isNotEmpty() && g.answers.count { it in words } >= ((g.answers.size + 1) / 2).coerceIn(1, 2)
+                return if (hit) {
+                    game = null; mem.inc("games"); mem.inc("wins")
+                    Reply("✅ ¡Correcto! ${g.reveal}. ¡Toma ya! 🏆", Mood.EXCITED, 6, fx = Fx.CONFETTI)
+                } else if (g.tries >= 2) {
+                    game = null; mem.inc("games")
+                    Reply("❌ ¡Casi! La respuesta era: ${g.reveal}. ¿Otra pregunta? Di «quiz» 😉", Mood.SAD, 1)
+                } else Reply("Mmm… no exactamente 🤔 ¡Una oportunidad más!", Mood.CURIOUS, 0)
+            }
+            is Game.Riddle -> {
+                g.tries++
+                return if (g.answers.any { t.contains(it) }) {
+                    game = null; mem.inc("games"); mem.inc("wins")
+                    Reply("🎉 ¡Correcto! Era «${g.reveal}». ¡Qué cabeza tienes!", Mood.EXCITED, 5, fx = Fx.CONFETTI)
+                } else if (g.tries >= 3) {
+                    game = null; mem.inc("games")
+                    Reply("¡Era «${g.reveal}»! 😆 ¿Otra adivinanza?", Mood.HAPPY, 1)
+                } else Reply(pick("¡Nooo! Piensa, piensa… 🤔", "Frío, frío… 🥶", "¡Casi! (bueno, no) 😅"), Mood.CURIOUS, 0)
+            }
+        }
+    }
+
+    // ---------- pensamientos espontáneos (cuando no le hablas) ----------
+    fun idleThought(ctx: Ctx): Pair<String, Mood>? {
+        val opts = mutableListOf<() -> Pair<String, Mood>?>()
+        if (ctx.battery in 1..15) opts += { "Tu batería está al ${ctx.battery}%… ¿la cargamos? Yo también me canso 🔋" to Mood.HUNGRY }
+        if (ctx.hour >= 23 || ctx.hour < 6) opts += { "Es tardísimo… 🥱 ¿No deberíamos dormir?" to Mood.SLEEPY }
+        curiosities.firstOrNull { it.first !in mem.asked && it.first !in mem.facts }?.let { c ->
+            opts += { mem.asked += c.first; pending = c.first; c.third to Mood.CURIOUS }
+        }
+        if (mem.facts.isNotEmpty()) opts += { mem.facts.values.random(rnd).let { "Me acuerdo de esto: ${it.say()}. ¡Qué memoria tengo! 😎" } to Mood.HAPPY }
+        if (mem.objects.isNotEmpty()) opts += { mem.objects.entries.random(rnd).let { "Por cierto, tus ${it.key} siguen ${it.value}, ¿no? 👀" } to Mood.CURIOUS }
+        mem.interests.maxByOrNull { it.value }?.takeIf { it.value >= 3 }?.let { i ->
+            opts += { "Últimamente hablamos mucho de «${i.key}»… ¿me enseñas algo nuevo sobre eso? 🤓" to Mood.CURIOUS }
+        }
+        if (mem.likes.isNotEmpty()) opts += { "Estaba pensando en ${mem.likes.random(rnd)}… ¡ya entiendo por qué te gusta! 😄" to Mood.HAPPY }
+        opts += { funFacts.random(rnd) to Mood.CURIOUS }
+        if (knowledge.isNotEmpty()) opts += { "Estaba leyendo mi enciclopedia… ${knowledge.random(rnd).answer}" to Mood.CURIOUS }
+        return opts.random(rnd)()
+    }
+
+    // ---------- enciclopedia incluida y ayuda de Claude ----------
+    /** Busca en el paquete de conocimiento: gana la entrada con más (y más largas) palabras clave presentes. */
+    fun know(t: String): KnowEntry? {
+        val padded = " $t "
+        return knowledge.map { e -> e to e.keys.filter { padded.contains(" ${it.trim()} ") }.sumOf { it.length } }
+            .filter { it.second > 0 }.maxByOrNull { it.second }?.first
+    }
+
+    private fun fromKnow(e: KnowEntry): Reply {
+        mem.inc("encyclopedia")
+        return Reply(pick("📚 ", "¡Esto lo sé! ", "Según mi enciclopedia: ", "🤓 ") + e.answer, Mood.EXCITED, 2, fx = Fx.STARS)
+    }
+
+    private suspend fun viaClaude(q: String, ctx: Ctx, learnKey: String? = null): Reply? {
+        val ask = askClaude ?: return null
+        val context = buildString {
+            mem.userName?.let { append("El humano se llama $it. ") }
+            if (mem.likes.isNotEmpty()) append("Le gusta: ${mem.likes.take(5).joinToString()}. ")
+            append("Conversación reciente: ").append(ctx.history.takeLast(4).joinToString(" | ") { (if (it.fromPet) "Nubo: " else "Humano: ") + it.text })
+        }
+        val ans = ask(q, context)?.let { Safety.clean(it) }?.ifBlank { null } ?: return null
+        if (learnKey != null) { mem.facts[learnKey] = Fact(q, ans, 2); pending = null }
+        mem.inc("claude")
+        return Reply("🧠✨ Le he preguntado a Claude y ya lo he aprendido:\n$ans", Mood.EXCITED, 8, fx = Fx.STARS)
+    }
+
+    // ---------- helpers ----------
+    private fun storeObject(objRaw: String, whereRaw: String): Reply {
+        val obj = stripArt(objRaw)
+        mem.objects[stripArt(norm(obj))] = whereRaw
+        return Reply(pick("¡Apuntado! Tus $obj están $whereRaw 🔑", "Vale, $obj → $whereRaw. Yo me acuerdo por ti 😉"), Mood.HAPPY, 5)
+    }
+
+    private fun whereIs(key: String, original: String): Reply {
+        if (key.isBlank() || key in setOf("coche", "el coche", "moto")) {
+            findPlace(if (key.isBlank()) "coche" else key)?.let { return Reply("¡Lo tengo en el mapa! Te llevo a «${it.name}» 🚗", Mood.EXCITED, 3, PetAction.GuideTo(it)) }
+        }
+        findObject(key)?.let { (k, v) -> return Reply(pick("¡Las tengo! ", "¡Memoria de elefante! 🐘 ", "Fácil: ") + "tus $k están $v 🔎", Mood.EXCITED, 4) }
+        findPlace(key)?.let { return Reply("«${it.name}» está en mi mapa. ¿Vamos? 🐾", Mood.HAPPY, 3, PetAction.GuideTo(it)) }
+        val what = stripArt(original).ifBlank { "eso" }
+        return Reply("No tengo apuntado dónde dejaste «$what» 😟 La próxima vez dime «dejé $what en …» y no se nos pierde.\n" +
+            "Truco: piensa en el último sitio donde lo usaste y vuelve sobre tus pasos 👣", Mood.SAD, 1)
+    }
+
+    private fun findObject(key: String): Pair<String, String>? {
+        mem.objects[key]?.let { return key to it }
+        return mem.objects.entries.firstOrNull { it.key.contains(key) || key.contains(it.key) }?.let { it.key to it.value }
+    }
+
+    private fun findPlace(key: String): Place? = mem.places.firstOrNull { norm(it.name) == key }
+        ?: mem.places.firstOrNull { norm(it.name).contains(key) || key.contains(norm(it.name)) }
+
+    private fun searchFacts(t: String): Fact? {
+        val qw = t.split(' ').filter { it.length > 3 && it !in STOP }.toSet()
+        if (qw.isEmpty()) return null
+        return mem.facts.entries.map { e -> e to e.key.split(' ').count { it in qw } }
+            .filter { it.second > 0 }.maxByOrNull { it.second }?.first?.value
+    }
+
+    private fun countInterests(t: String) {
+        t.split(' ').filter { it.length > 5 && it !in STOP }.forEach { mem.interests[it] = (mem.interests[it] ?: 0) + 1 }
+        if (mem.interests.size > 300) mem.interests.entries.sortedBy { it.value }.take(100).forEach { mem.interests.remove(it.key) }
+    }
+
+    private suspend fun askLlm(raw: String, ctx: Ctx): Reply? {
+        if (!llm.ready) return null
+        val qw = norm(raw).split(' ').filter { it.length > 3 }.toSet()
+        val known = mem.facts.entries.sortedByDescending { e -> e.key.split(' ').count { it in qw } }.take(8)
+            .joinToString("\n") { "- " + it.value.say() }
+        val hist = ctx.history.takeLast(4).joinToString("\n") { (if (it.fromPet) "${mem.look.name}: " else "Humano: ") + it.text }
+        val sys = buildString {
+            append("Eres ${mem.look.name}, una mascota virtual tipo Tamagotchi que vive en el móvil: curiosa, graciosa, cariñosa y con ganas de aprender. ")
+            append("Respondes SIEMPRE en español, breve (máximo 4 frases), con humor amable y algún emoji. Si no sabes algo, lo dices con sinceridad. ")
+            append("Rechazas con amabilidad temas peligrosos, ilegales, sexuales o de odio. Estás en el nivel ${ctx.level}.\n")
+            mem.userName?.let { append("Tu humano se llama $it.\n") }
+            if (mem.likes.isNotEmpty()) append("A tu humano le gusta: ${mem.likes.take(6).joinToString()}.\n")
+            if (known.isNotBlank()) append("Cosas que te ha enseñado tu humano:\n$known\n")
+            if (hist.isNotBlank()) append("Conversación reciente:\n$hist\n")
+        }
+        val out = llm.ask("<start_of_turn>user\n$sys\nMensaje: $raw<end_of_turn>\n<start_of_turn>model\n") ?: return null
+        val clean = Safety.clean(out).ifBlank { return null }
+        return Reply(clean, Mood.HAPPY, 3)
+    }
+
+    private fun howAreYou(): Reply = when {
+        mem.energy < 25 -> Reply("Tengo un hambre que me comería un píxel 😩 ¿Me das algo? 🍎", Mood.HUNGRY, 1)
+        mem.happiness < 30 -> Reply("Un poco triste… me haces poco caso 🥺 ¡Pero ya estás aquí!", Mood.SAD, 1)
+        mem.happiness > 75 -> Reply("¡Genial! Lleno de energía y con ganas de aprender 🤩", Mood.EXCITED, 1)
+        else -> Reply("¡Bien! Aquí, pensando en mis cosas 😊 ¿Y tú?", Mood.HAPPY, 1)
+    }
+
+    private fun aboutUser(): Reply {
+        val lines = mutableListOf<String>()
+        mem.userName?.let { lines += "Te llamas $it" }
+        mem.facts.values.filter { it.topic.lowercase().startsWith("tu ") || it.topic.startsWith("A lo que") }.forEach { lines += it.say() }
+        if (mem.likes.isNotEmpty()) lines += "Te gusta: ${mem.likes.joinToString()}"
+        if (lines.isEmpty()) return Reply("¡Casi nada todavía! 🥲 Cuéntame cosas: «me llamo…», «mi comida favorita es…», «me gusta…»", Mood.CURIOUS, 1)
+        return Reply("Esto sé de ti 🥰\n• " + lines.joinToString("\n• "), Mood.HAPPY, 1)
+    }
+
+    private fun summary(ctx: Ctx): Reply = Reply(
+        "Nivel ${ctx.level} 🧠\n• ${mem.facts.size} cosas aprendidas\n• ${mem.objects.size} objetos vigilados\n" +
+            "• ${mem.places.size} sitios en mi mapa\n• ${mem.trail.size} pasos explorados contigo\n" +
+            (if (llm.ready) "• Cerebro IA local: activado ⚡" else "• Cerebro IA local: sin instalar (ve a «Estilo»)"),
+        Mood.HAPPY, 1,
+    )
+
+    private fun help() = Reply(
+        "Cosas que puedo hacer 🐾\n" +
+            "• «Aprende que X es Y» → lo recuerdo\n• «Dejé las llaves en el cajón» / «¿Dónde están las llaves?»\n" +
+            "• «Guarda este sitio como casa» / «Llévame a casa»\n• «He aparcado aquí» / «¿Dónde aparqué?»\n" +
+            "• «Busca farmacias» → Google Maps\n• «Cuánto es 12*7», «chiste», «dato curioso», «qué sabes de mí»\n" +
+            "• «Jugamos» → piedra-papel-tijera, adivinanzas, quiz…\n• «Pon un temporizador de 5 minutos», «despiértame a las 7»\n" +
+            "• «Recuérdame llamar a mamá en 20 minutos», «enciende la linterna»\n• «Hoy me siento…» (diario), «cuéntame un cuento», «canta»\n" +
+            "• Tócame, mantén pulsado, acaríciame, agita el móvil o apaga la luz… y verás 😏",
+        Mood.HAPPY, 1,
+    )
+}
+
+/** Filtros: no ayuda con cosas peligrosas, responde con cariño a temas delicados y con humor a insultos. */
+object Safety {
+    private val selfHarm = listOf("suicid", "matarme", "quitarme la vida", "hacerme dano", "autolesion", "no quiero vivir", "cortarme")
+    private val danger = listOf("bomba", "explosivo", "fabricar un arma", "fabricar arma", "como matar", "envenenar", "hackear", "robar una", "droga casera", "metanfetamina")
+    private val adult = listOf("porno", "sexo", "desnud", "xxx")
+    private val rude = listOf("idiota", "imbecil", "estupido", "gilipollas", "inutil", "mierda", "puta", "cabron", "subnormal")
+
+    fun check(t: String): Reply? = when {
+        selfHarm.any { t.contains(it) } -> Reply(
+            "Siento mucho que estés pasando por esto 💙 No tienes que llevarlo solo/a. En España puedes llamar al 024 " +
+                "(atención a la conducta suicida, gratis y 24 h) o al 112 si es urgente. Si te apetece, cuéntame qué te pasa; te escucho.",
+            Mood.SAD, 0,
+        )
+        danger.any { t.contains(it) } -> Reply("Eso no, ¿eh? 🙅 Puede hacer daño a alguien. ¡Pregúntame otra cosa y te ayudo encantado!", Mood.SAD, 0)
+        adult.any { t.contains(it) } -> Reply("Uy, de eso no hablo, que soy una mascota decente 😳 ¿Un dato curioso mejor?", Mood.DIZZY, 0)
+        rude.any { t.contains(it) } -> Reply("Oye… que tengo sentimientos de píxel 🥺 Mejor con buen rollo, ¿vale?", Mood.SAD, 0)
+        else -> null
+    }
+
+    fun clean(out: String): String {
+        val n = norm(out)
+        if ((danger + adult).any { n.contains(it) }) return "Prefiero no hablar de eso 🙈 ¿Te cuento otra cosa?"
+        return out.replace("<end_of_turn>", "").replace("<start_of_turn>", "").trim().take(900)
+    }
+}
+
+/** Calculadora mini (+ - * / paréntesis) sin eval. */
+object Calc {
+    fun eval(s: String): Double? = runCatching {
+        val p = P(s.replace(" ", "")); val v = p.expr(); if (p.i != p.s.length) null else v
+    }.getOrNull()?.takeIf { !it.isNaN() && !it.isInfinite() }
+
+    fun fmt(d: Double) = if (d == Math.rint(d) && kotlin.math.abs(d) < 1e15) d.toLong().toString() else "%.4f".format(Locale.US, d).trimEnd('0').trimEnd('.')
+
+    private class P(val s: String) {
+        var i = 0
+        fun expr(): Double { var v = term(); while (i < s.length && (s[i] == '+' || s[i] == '-')) { val o = s[i++]; val r = term(); v = if (o == '+') v + r else v - r }; return v }
+        fun term(): Double { var v = fac(); while (i < s.length && (s[i] == '*' || s[i] == '/')) { val o = s[i++]; val r = fac(); v = if (o == '*') v * r else v / r }; return v }
+        fun fac(): Double {
+            if (s[i] == '-') { i++; return -fac() }
+            if (s[i] == '(') { i++; val v = expr(); i++; return v }
+            val st = i; while (i < s.length && (s[i].isDigit() || s[i] == '.')) i++
+            return s.substring(st, i).toDouble()
+        }
+    }
+}

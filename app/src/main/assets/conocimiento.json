@@ -1,0 +1,1171 @@
+[
+{
+"c": "espacio",
+"k": [
+"sol"
+],
+"a": "El Sol es una estrella enorme: cabrían más de un millón de Tierras dentro ☀️ Su luz tarda unos 8 minutos y 20 segundos en llegar hasta nosotros."
+},
+{
+"c": "espacio",
+"k": [
+"luna"
+],
+"a": "La Luna está a unos 384.000 km y siempre nos enseña la misma cara 🌕 Es la responsable de las mareas, y en 1969 Neil Armstrong fue el primero en pisarla."
+},
+{
+"c": "espacio",
+"k": [
+"planetas",
+"sistema solar"
+],
+"a": "El sistema solar tiene 8 planetas: Mercurio, Venus, Tierra, Marte, Júpiter, Saturno, Urano y Neptuno 🪐 Plutón pasó a ser «planeta enano» en 2006."
+},
+{
+"c": "espacio",
+"k": [
+"mercurio"
+],
+"a": "Mercurio es el planeta más pequeño y el más cercano al Sol. Un año allí dura solo 88 días terrestres ☄️"
+},
+{
+"c": "espacio",
+"k": [
+"venus"
+],
+"a": "Venus es el planeta más caliente (unos 465 °C) por su atmósfera tan densa que atrapa el calor 🔥 Y gira al revés que casi todos los demás."
+},
+{
+"c": "espacio",
+"k": [
+"marte"
+],
+"a": "Marte es el planeta rojo por el óxido de hierro de su suelo 🔴 Tiene el volcán más alto conocido, el Monte Olimpo, unas tres veces más alto que el Everest."
+},
+{
+"c": "espacio",
+"k": [
+"jupiter"
+],
+"a": "Júpiter es el planeta más grande: cabrían unas 1.300 Tierras dentro 🪐 Su Gran Mancha Roja es una tormenta más grande que la Tierra que dura siglos."
+},
+{
+"c": "espacio",
+"k": [
+"saturno"
+],
+"a": "Saturno es famoso por sus anillos, hechos de hielo y roca 💍 Es tan poco denso que, en una bañera gigante, ¡flotaría!"
+},
+{
+"c": "espacio",
+"k": [
+"urano"
+],
+"a": "Urano gira «tumbado», con el eje muy inclinado, como una pelota rodando 🧊 Es un gigante de hielo de color azul verdoso."
+},
+{
+"c": "espacio",
+"k": [
+"neptuno"
+],
+"a": "Neptuno es el planeta más lejano del Sol y tiene los vientos más rápidos del sistema solar, de más de 2.000 km/h 🌪️"
+},
+{
+"c": "espacio",
+"k": [
+"agujero negro",
+"agujeros negros"
+],
+"a": "Un agujero negro es una zona donde la gravedad es tan fuerte que ni la luz puede escapar 🕳️ Se forman, por ejemplo, cuando muere una estrella muy grande."
+},
+{
+"c": "espacio",
+"k": [
+"galaxia",
+"via lactea"
+],
+"a": "Vivimos en la Vía Láctea, una galaxia espiral con entre 100.000 y 400.000 millones de estrellas 🌌 Y hay miles de millones de galaxias más."
+},
+{
+"c": "espacio",
+"k": [
+"estrella",
+"estrellas"
+],
+"a": "Las estrellas son bolas gigantes de gas que brillan gracias a la fusión nuclear ✨ Cuando las ves, ves su luz del pasado: algunas ya podrían no existir."
+},
+{
+"c": "espacio",
+"k": [
+"cometa",
+"cometas"
+],
+"a": "Los cometas son bolas de hielo, polvo y roca. Cuando se acercan al Sol, el hielo se evapora y forma su cola brillante ☄️"
+},
+{
+"c": "espacio",
+"k": [
+"ano luz"
+],
+"a": "Un año luz no es tiempo, ¡es distancia! Es lo que recorre la luz en un año: unos 9,46 billones de kilómetros 📏"
+},
+{
+"c": "espacio",
+"k": [
+"big bang",
+"origen del universo"
+],
+"a": "Según la teoría del Big Bang, el universo empezó hace unos 13.800 millones de años a partir de un estado muy caliente y denso, y desde entonces se expande 💥"
+},
+{
+"c": "espacio",
+"k": [
+"gravedad"
+],
+"a": "La gravedad es la fuerza que hace que las cosas con masa se atraigan 🍎 Es lo que nos mantiene en el suelo y lo que hace que la Luna gire alrededor de la Tierra."
+},
+{
+"c": "espacio",
+"k": [
+"estacion espacial",
+"iss"
+],
+"a": "La Estación Espacial Internacional da una vuelta a la Tierra cada 90 minutos más o menos 🛰️ ¡Sus astronautas ven unos 16 amaneceres al día!"
+},
+{
+"c": "espacio",
+"k": [
+"astronauta",
+"astronautas"
+],
+"a": "En el espacio, los astronautas pueden «crecer» unos centímetros porque su columna no está comprimida por la gravedad 👩‍🚀 Al volver, recuperan su altura."
+},
+{
+"c": "espacio",
+"k": [
+"eclipse"
+],
+"a": "Un eclipse solar ocurre cuando la Luna se pone entre el Sol y la Tierra; uno lunar, cuando la Tierra se pone entre el Sol y la Luna 🌑 ¡Nunca mires al Sol sin protección!"
+},
+{
+"c": "espacio",
+"k": [
+"estrella fugaz",
+"estrellas fugaces",
+"meteorito"
+],
+"a": "Las estrellas fugaces no son estrellas: son trocitos de roca que se queman al entrar en la atmósfera 🌠 Si llegan al suelo, se llaman meteoritos."
+},
+{
+"c": "ciencia",
+"k": [
+"atomo",
+"atomos"
+],
+"a": "Los átomos son las piezas de las que está hecho todo 🧱 Son tan pequeños que en un punto de bolígrafo caben miles de millones."
+},
+{
+"c": "ciencia",
+"k": [
+"adn"
+],
+"a": "El ADN es el «manual de instrucciones» de los seres vivos 🧬 Si estiraras todo el ADN de una sola de tus células, mediría unos 2 metros."
+},
+{
+"c": "ciencia",
+"k": [
+"celula",
+"celulas"
+],
+"a": "La célula es la unidad básica de la vida 🦠 Tu cuerpo tiene unos 30 billones de células humanas, ¡y aún más bacterias viviendo contigo!"
+},
+{
+"c": "ciencia",
+"k": [
+"fotosintesis"
+],
+"a": "La fotosíntesis es cómo las plantas fabrican su comida: usan la luz del sol, el agua y el CO₂, y sueltan oxígeno 🌱 ¡Gracias, plantas!"
+},
+{
+"c": "ciencia",
+"k": [
+"electricidad"
+],
+"a": "La electricidad es el movimiento de cargas eléctricas, normalmente electrones, a través de un material como el cobre ⚡"
+},
+{
+"c": "ciencia",
+"k": [
+"velocidad de la luz",
+"luz"
+],
+"a": "La luz viaja a casi 300.000 km por segundo 💡 Podría dar unas 7,5 vueltas a la Tierra en un solo segundo."
+},
+{
+"c": "ciencia",
+"k": [
+"sonido"
+],
+"a": "El sonido son vibraciones que viajan por el aire a unos 343 m/s 🔊 En el espacio no hay sonido, porque no hay aire que vibre."
+},
+{
+"c": "ciencia",
+"k": [
+"agua"
+],
+"a": "El agua es H₂O: dos átomos de hidrógeno y uno de oxígeno 💧 Es de las pocas sustancias cuyo sólido (el hielo) flota sobre su líquido."
+},
+{
+"c": "ciencia",
+"k": [
+"arcoiris",
+"arco iris"
+],
+"a": "El arcoíris aparece cuando la luz del sol atraviesa gotitas de agua y se separa en colores 🌈 Para verlo, el sol tiene que estar a tu espalda."
+},
+{
+"c": "ciencia",
+"k": [
+"volcan",
+"volcanes"
+],
+"a": "Un volcán es una abertura por la que sale magma (roca fundida) del interior de la Tierra 🌋 En España, el Teide es un volcán, y en 2021 entró en erupción el de La Palma."
+},
+{
+"c": "ciencia",
+"k": [
+"terremoto",
+"terremotos"
+],
+"a": "Los terremotos ocurren cuando las placas tectónicas de la Tierra se mueven de golpe y liberan energía 🌍 Si pasa uno: agáchate, cúbrete y agárrate."
+},
+{
+"c": "ciencia",
+"k": [
+"rayo",
+"rayos",
+"tormenta"
+],
+"a": "Un rayo es una descarga eléctrica gigante. Para saber a cuántos km está la tormenta, cuenta los segundos entre el rayo y el trueno y divide entre 3 ⚡"
+},
+{
+"c": "ciencia",
+"k": [
+"cambio climatico",
+"calentamiento global"
+],
+"a": "El cambio climático es el calentamiento del planeta causado sobre todo por los gases que emitimos al quemar combustibles fósiles 🌡️ Ahorrar energía y moverse a pie o en bici ayuda."
+},
+{
+"c": "ciencia",
+"k": [
+"efecto invernadero"
+],
+"a": "El efecto invernadero es cuando ciertos gases de la atmósfera atrapan el calor del Sol. Es natural y necesario, pero al añadir más gases, el planeta se calienta de más 🌍"
+},
+{
+"c": "ciencia",
+"k": [
+"evolucion"
+],
+"a": "La evolución explica cómo cambian los seres vivos a lo largo de muchas generaciones: los rasgos que ayudan a sobrevivir se transmiten más 🦎 La describió Charles Darwin."
+},
+{
+"c": "ciencia",
+"k": [
+"dinosaurio",
+"dinosaurios"
+],
+"a": "Los dinosaurios dominaron la Tierra durante unos 165 millones de años 🦖 Se extinguieron hace 66 millones, probablemente por un asteroide… ¡pero las aves son sus descendientes!"
+},
+{
+"c": "ciencia",
+"k": [
+"vacuna",
+"vacunas"
+],
+"a": "Las vacunas entrenan a tu sistema inmune para reconocer un microbio sin tener que pasar la enfermedad 💉 Son uno de los inventos que más vidas han salvado."
+},
+{
+"c": "ciencia",
+"k": [
+"virus"
+],
+"a": "Los virus son diminutos y no pueden reproducirse solos: necesitan meterse en una célula 🦠 Por eso los antibióticos no sirven contra ellos."
+},
+{
+"c": "ciencia",
+"k": [
+"bacteria",
+"bacterias"
+],
+"a": "Las bacterias son seres vivos de una sola célula. Muchas son buenísimas, como las de tu intestino, que te ayudan a digerir 🦠"
+},
+{
+"c": "ciencia",
+"k": [
+"antibiotico",
+"antibioticos",
+"penicilina"
+],
+"a": "Los antibióticos matan bacterias. El primero, la penicilina, lo descubrió Alexander Fleming en 1928 casi por accidente 🍞 Tómalos solo si te los receta un médico."
+},
+{
+"c": "ciencia",
+"k": [
+"fuego"
+],
+"a": "El fuego es una reacción química (combustión) que necesita tres cosas: combustible, oxígeno y calor 🔥 Si quitas una, se apaga."
+},
+{
+"c": "ciencia",
+"k": [
+"iman",
+"imanes",
+"magnetismo"
+],
+"a": "Los imanes atraen el hierro gracias al magnetismo 🧲 La Tierra entera es un imán gigante: por eso funcionan las brújulas."
+},
+{
+"c": "ciencia",
+"k": [
+"por que el cielo es azul",
+"cielo azul"
+],
+"a": "El cielo es azul porque la atmósfera dispersa más la luz azul del Sol que la roja 🔵 Al atardecer, la luz recorre más aire y vemos naranjas y rojos."
+},
+{
+"c": "ciencia",
+"k": [
+"oxigeno"
+],
+"a": "El oxígeno es el gas que respiramos para vivir 🫁 Es más o menos el 21% del aire, y gran parte lo producen las algas del océano."
+},
+{
+"c": "ciencia",
+"k": [
+"tabla periodica",
+"elementos quimicos"
+],
+"a": "La tabla periódica ordena los elementos químicos; hoy hay 118 confirmados ⚗️ La organizó Dmitri Mendeléiev en 1869."
+},
+{
+"c": "cuerpo",
+"k": [
+"corazon"
+],
+"a": "Tu corazón late unas 100.000 veces al día 💓 Es un músculo del tamaño de tu puño que bombea la sangre por todo el cuerpo."
+},
+{
+"c": "cuerpo",
+"k": [
+"cerebro"
+],
+"a": "Tu cerebro tiene unos 86.000 millones de neuronas 🧠 Pesa alrededor de 1,4 kg y usa cerca del 20% de la energía de tu cuerpo."
+},
+{
+"c": "cuerpo",
+"k": [
+"huesos",
+"hueso",
+"esqueleto"
+],
+"a": "Un adulto tiene 206 huesos 🦴 El más pequeño es el estribo, en el oído, y el más largo, el fémur."
+},
+{
+"c": "cuerpo",
+"k": [
+"sangre"
+],
+"a": "Un adulto tiene unos 5 litros de sangre 🩸 Es roja por la hemoglobina, que lleva el oxígeno."
+},
+{
+"c": "cuerpo",
+"k": [
+"dormir",
+"sueno",
+"cuantas horas"
+],
+"a": "Los adultos necesitan unas 7-9 horas de sueño, y los adolescentes 8-10 😴 Dormir bien mejora la memoria, el humor y las defensas."
+},
+{
+"c": "cuerpo",
+"k": [
+"musculo",
+"musculos"
+],
+"a": "Tienes más de 600 músculos 💪 Para sonreír se usan bastantes… ¡así que sonríe para entrenarlos!"
+},
+{
+"c": "cuerpo",
+"k": [
+"ojo",
+"ojos",
+"vista"
+],
+"a": "Tus ojos pueden distinguir unos 10 millones de colores 👀 Y parpadeas unas 15-20 veces por minuto."
+},
+{
+"c": "cuerpo",
+"k": [
+"piel"
+],
+"a": "La piel es tu órgano más grande ✋ Se renueva constantemente: soltamos miles de células muertas cada minuto."
+},
+{
+"c": "cuerpo",
+"k": [
+"dientes",
+"diente"
+],
+"a": "El esmalte de los dientes es lo más duro de tu cuerpo 🦷 Pero no se regenera, así que: cepíllalos 2 minutos, dos veces al día."
+},
+{
+"c": "cuerpo",
+"k": [
+"beber agua",
+"cuanta agua"
+],
+"a": "Más o menos el 60% de tu cuerpo es agua 💧 Lo normal es beber cuando tienes sed y algo más si hace calor o haces deporte."
+},
+{
+"c": "cuerpo",
+"k": [
+"hipo"
+],
+"a": "El hipo es un espasmo del diafragma 🫢 Suele irse solo; beber agua despacio o aguantar un poco la respiración a veces ayuda."
+},
+{
+"c": "cuerpo",
+"k": [
+"bostezo",
+"bostezar"
+],
+"a": "Nadie sabe del todo por qué bostezamos 🥱 Una idea es que ayuda a refrescar el cerebro. ¡Y es contagioso, incluso entre perros y humanos!"
+},
+{
+"c": "animales",
+"k": [
+"ballena azul",
+"ballena",
+"ballenas"
+],
+"a": "La ballena azul es el animal más grande que ha existido, incluidos los dinosaurios 🐋 Puede medir unos 30 metros."
+},
+{
+"c": "animales",
+"k": [
+"pulpo",
+"pulpos"
+],
+"a": "Los pulpos tienen tres corazones, sangre azul y nueve «cerebros» (uno central y uno en cada brazo) 🐙 Además, cambian de color para camuflarse."
+},
+{
+"c": "animales",
+"k": [
+"delfin",
+"delfines"
+],
+"a": "Los delfines duermen con medio cerebro despierto para poder respirar y vigilar 🐬 Y se llaman entre ellos con silbidos que funcionan como nombres."
+},
+{
+"c": "animales",
+"k": [
+"elefante",
+"elefantes"
+],
+"a": "Los elefantes son los animales terrestres más grandes 🐘 Tienen muy buena memoria, se reconocen en un espejo y parecen llorar a sus muertos."
+},
+{
+"c": "animales",
+"k": [
+"guepardo"
+],
+"a": "El guepardo es el animal terrestre más rápido: puede llegar a unos 100-110 km/h en carreras cortas 🐆"
+},
+{
+"c": "animales",
+"k": [
+"halcon peregrino",
+"animal mas rapido"
+],
+"a": "El animal más rápido es el halcón peregrino: en picado supera los 300 km/h 🦅 En tierra, el guepardo."
+},
+{
+"c": "animales",
+"k": [
+"perro",
+"perros"
+],
+"a": "Los perros tienen un olfato decenas de miles de veces mejor que el nuestro 🐶 Y son descendientes de lobos domesticados hace miles de años."
+},
+{
+"c": "animales",
+"k": [
+"gato",
+"gatos"
+],
+"a": "Los gatos duermen entre 12 y 16 horas al día 🐱 Y su ronroneo vibra a una frecuencia que se cree que ayuda a sanar sus huesos."
+},
+{
+"c": "animales",
+"k": [
+"abeja",
+"abejas"
+],
+"a": "Las abejas se comunican bailando: con la «danza del meneo» indican dónde hay flores 🐝 Para hacer un kilo de miel visitan millones de flores."
+},
+{
+"c": "animales",
+"k": [
+"hormiga",
+"hormigas"
+],
+"a": "Las hormigas pueden levantar muchas veces su propio peso 🐜 Y hay tantas que, juntas, pesarían una parte importante de lo que pesamos todos los humanos."
+},
+{
+"c": "animales",
+"k": [
+"pinguino",
+"pinguinos"
+],
+"a": "Los pingüinos no pueden volar, pero «vuelan» bajo el agua 🐧 Casi todos viven en el hemisferio sur, ¡no hay pingüinos en el Polo Norte!"
+},
+{
+"c": "animales",
+"k": [
+"tiburon",
+"tiburones"
+],
+"a": "Los tiburones existían antes que los árboles: llevan más de 400 millones de años en la Tierra 🦈 Y pueden perder y reponer miles de dientes."
+},
+{
+"c": "animales",
+"k": [
+"oso polar"
+],
+"a": "Los osos polares tienen la piel negra y el pelo transparente, que parece blanco al reflejar la luz 🐻‍❄️"
+},
+{
+"c": "animales",
+"k": [
+"jirafa",
+"jirafas"
+],
+"a": "Las jirafas tienen el mismo número de vértebras en el cuello que nosotros: siete 🦒 Solo que cada una es enorme."
+},
+{
+"c": "animales",
+"k": [
+"camaleon"
+],
+"a": "Los camaleones cambian de color sobre todo para comunicarse y regular su temperatura 🦎 Y pueden mover cada ojo por separado."
+},
+{
+"c": "animales",
+"k": [
+"murcielago",
+"murcielagos"
+],
+"a": "Los murciélagos son los únicos mamíferos que vuelan de verdad 🦇 Muchos se orientan con ecolocalización: chillan y escuchan el eco."
+},
+{
+"c": "animales",
+"k": [
+"colibri"
+],
+"a": "El colibrí bate sus alas hasta unas 50-80 veces por segundo 🐦 Y es el único pájaro que puede volar hacia atrás."
+},
+{
+"c": "animales",
+"k": [
+"tortuga",
+"tortugas"
+],
+"a": "Algunas tortugas gigantes viven más de 150 años 🐢 Y las tortugas marinas vuelven a la playa donde nacieron para poner sus huevos."
+},
+{
+"c": "animales",
+"k": [
+"mariposa",
+"mariposas"
+],
+"a": "Las mariposas saborean con las patas 🦋 Y la mariposa monarca migra miles de kilómetros entre Canadá y México."
+},
+{
+"c": "animales",
+"k": [
+"lobo",
+"lobos"
+],
+"a": "Los lobos viven en manadas familiares y aúllan para comunicarse a kilómetros de distancia 🐺 En España quedan sobre todo en el noroeste."
+},
+{
+"c": "animales",
+"k": [
+"lince iberico",
+"lince"
+],
+"a": "El lince ibérico es un felino que solo vive en la península ibérica 🐈 Estuvo al borde de la extinción y gracias a la conservación se ha recuperado bastante."
+},
+{
+"c": "animales",
+"k": [
+"axolote",
+"ajolote"
+],
+"a": "El ajolote es un anfibio mexicano que puede regenerar patas, cola e incluso partes del corazón y del cerebro 🦎✨"
+},
+{
+"c": "animales",
+"k": [
+"medusa",
+"medusas"
+],
+"a": "Las medusas no tienen cerebro ni corazón 🪼 Y hay una especie, la Turritopsis, que puede volver a su fase joven: casi «inmortal»."
+},
+{
+"c": "geografia",
+"k": [
+"everest",
+"montana mas alta"
+],
+"a": "El Everest es la montaña más alta del mundo sobre el nivel del mar: unos 8.849 metros 🏔️ Está en el Himalaya, entre Nepal y China."
+},
+{
+"c": "geografia",
+"k": [
+"amazonas"
+],
+"a": "El Amazonas es el río con más caudal del mundo, y su selva produce una parte enorme del oxígeno y la lluvia de Sudamérica 🌳"
+},
+{
+"c": "geografia",
+"k": [
+"nilo",
+"rio mas largo"
+],
+"a": "El Nilo y el Amazonas compiten por ser el río más largo del mundo, con unos 6.400-7.000 km según cómo se mida 🏞️"
+},
+{
+"c": "geografia",
+"k": [
+"sahara",
+"desierto"
+],
+"a": "El Sáhara es el mayor desierto cálido del mundo 🏜️ Pero el desierto más grande es la Antártida, porque «desierto» significa que llueve muy poco."
+},
+{
+"c": "geografia",
+"k": [
+"oceano",
+"oceanos"
+],
+"a": "Hay cinco océanos: Pacífico, Atlántico, Índico, Antártico y Ártico 🌊 Cubren alrededor del 71% del planeta, y el Pacífico es el más grande."
+},
+{
+"c": "geografia",
+"k": [
+"continentes"
+],
+"a": "Según el modelo que se use, hay 6 o 7 continentes: Asia, África, América (a veces dividida en Norte y Sur), Europa, Oceanía y la Antártida 🌍"
+},
+{
+"c": "geografia",
+"k": [
+"capital de espana",
+"madrid"
+],
+"a": "La capital de España es Madrid 🇪🇸 Está casi en el centro geográfico de la península, y el «kilómetro cero» está en la Puerta del Sol."
+},
+{
+"c": "geografia",
+"k": [
+"idiomas de espana",
+"lenguas de espana",
+"cooficiales"
+],
+"a": "En España, además del castellano, son cooficiales en sus comunidades el catalán, el gallego, el euskera y el valenciano, y el aranés en Arán 🗣️"
+},
+{
+"c": "geografia",
+"k": [
+"teide"
+],
+"a": "El Teide, en Tenerife, es el pico más alto de España, con unos 3.715 metros 🌋 Es un volcán y Parque Nacional."
+},
+{
+"c": "geografia",
+"k": [
+"tajo",
+"rio mas largo de espana"
+],
+"a": "El río más largo de la península ibérica es el Tajo: nace en España y desemboca en Lisboa, Portugal 🏞️"
+},
+{
+"c": "geografia",
+"k": [
+"pirineos"
+],
+"a": "Los Pirineos son la cordillera que separa España de Francia, con Andorra en medio ⛰️ Su pico más alto es el Aneto, de unos 3.404 metros."
+},
+{
+"c": "geografia",
+"k": [
+"pais mas grande"
+],
+"a": "El país más grande del mundo es Rusia 🗺️ Abarca 11 husos horarios."
+},
+{
+"c": "geografia",
+"k": [
+"pais mas pequeno",
+"vaticano"
+],
+"a": "El país más pequeño del mundo es el Vaticano, dentro de Roma: mide menos de medio kilómetro cuadrado 🇻🇦"
+},
+{
+"c": "geografia",
+"k": [
+"japon"
+],
+"a": "Japón está formado por miles de islas 🗾 Su capital es Tokio, una de las áreas urbanas más pobladas del planeta."
+},
+{
+"c": "geografia",
+"k": [
+"mar muerto"
+],
+"a": "El Mar Muerto tiene tanta sal que flotas sin esfuerzo 🧂 Su orilla es uno de los puntos de tierra más bajos del planeta."
+},
+{
+"c": "historia",
+"k": [
+"piramides",
+"egipto"
+],
+"a": "La Gran Pirámide de Guiza se construyó hace unos 4.500 años 🔺 Fue la construcción humana más alta durante casi 4.000 años."
+},
+{
+"c": "historia",
+"k": [
+"imperio romano",
+"roma antigua",
+"romanos"
+],
+"a": "El Imperio romano llegó a gobernar casi toda Europa occidental y el Mediterráneo 🏛️ Hispania fue una de sus provincias, y de ahí viene mucho de nuestro idioma."
+},
+{
+"c": "historia",
+"k": [
+"edad media"
+],
+"a": "La Edad Media va, más o menos, desde la caída de Roma en el año 476 hasta finales del siglo XV 🏰"
+},
+{
+"c": "historia",
+"k": [
+"colon",
+"1492",
+"descubrimiento de america"
+],
+"a": "En 1492, Cristóbal Colón llegó a América buscando una ruta a Asia por el oeste ⛵ Fue un encuentro de mundos que cambió la historia, para bien y para mal."
+},
+{
+"c": "historia",
+"k": [
+"imprenta",
+"gutenberg"
+],
+"a": "Johannes Gutenberg popularizó la imprenta de tipos móviles en Europa hacia 1450 📖 Hizo que los libros fueran mucho más baratos y que las ideas se extendieran."
+},
+{
+"c": "historia",
+"k": [
+"revolucion francesa"
+],
+"a": "La Revolución francesa empezó en 1789 con la toma de la Bastilla 🇫🇷 Sus ideas de «libertad, igualdad, fraternidad» inspiraron muchas democracias."
+},
+{
+"c": "historia",
+"k": [
+"revolucion industrial"
+],
+"a": "La Revolución industrial empezó en Gran Bretaña en el siglo XVIII: máquinas de vapor, fábricas y trenes cambiaron cómo vivía y trabajaba la gente 🏭"
+},
+{
+"c": "historia",
+"k": [
+"segunda guerra mundial"
+],
+"a": "La Segunda Guerra Mundial (1939-1945) fue el conflicto más mortífero de la historia 🕊️ Tras ella se creó la ONU para intentar evitar otra."
+},
+{
+"c": "historia",
+"k": [
+"primera guerra mundial"
+],
+"a": "La Primera Guerra Mundial duró de 1914 a 1918 y fue conocida como «la Gran Guerra» 🕊️"
+},
+{
+"c": "historia",
+"k": [
+"llegada a la luna",
+"apolo 11"
+],
+"a": "El 20 de julio de 1969, la misión Apolo 11 llevó a Neil Armstrong y Buzz Aldrin a pisar la Luna 🌕 «Un pequeño paso para un hombre, un gran salto para la humanidad»."
+},
+{
+"c": "historia",
+"k": [
+"muro de berlin"
+],
+"a": "El Muro de Berlín dividió la ciudad de 1961 a 1989 🧱 Su caída simbolizó el final de la Guerra Fría."
+},
+{
+"c": "historia",
+"k": [
+"constitucion espanola",
+"constitucion"
+],
+"a": "La Constitución española actual se aprobó en referéndum el 6 de diciembre de 1978 📜 Por eso ese día es fiesta nacional."
+},
+{
+"c": "personas",
+"k": [
+"cervantes",
+"quijote"
+],
+"a": "Miguel de Cervantes escribió «Don Quijote de la Mancha», publicado en 1605 y 1615 📚 Se considera una de las primeras novelas modernas."
+},
+{
+"c": "personas",
+"k": [
+"picasso"
+],
+"a": "Pablo Picasso, nacido en Málaga en 1881, fue uno de los creadores del cubismo 🎨 Una de sus obras más famosas es el «Guernica»."
+},
+{
+"c": "personas",
+"k": [
+"leonardo",
+"da vinci",
+"mona lisa"
+],
+"a": "Leonardo da Vinci fue pintor, inventor y científico del Renacimiento 🖼️ Pintó la Mona Lisa y dibujó máquinas voladoras siglos antes de los aviones."
+},
+{
+"c": "personas",
+"k": [
+"einstein",
+"relatividad"
+],
+"a": "Albert Einstein desarrolló la teoría de la relatividad, que dice entre otras cosas que el tiempo pasa distinto según tu velocidad y la gravedad ⏳ Su fórmula E=mc² es famosísima."
+},
+{
+"c": "personas",
+"k": [
+"newton"
+],
+"a": "Isaac Newton describió las leyes del movimiento y la gravedad universal 🍎 También estudió la luz y cocreó el cálculo."
+},
+{
+"c": "personas",
+"k": [
+"marie curie",
+"curie"
+],
+"a": "Marie Curie investigó la radiactividad y fue la primera persona en ganar dos premios Nobel en ciencias distintas (Física y Química) ⚛️"
+},
+{
+"c": "personas",
+"k": [
+"darwin"
+],
+"a": "Charles Darwin propuso la teoría de la evolución por selección natural en «El origen de las especies» (1859) 🐢 Le inspiraron sus viajes a las Galápagos."
+},
+{
+"c": "personas",
+"k": [
+"ramon y cajal",
+"cajal"
+],
+"a": "Santiago Ramón y Cajal, español, descubrió que el sistema nervioso está formado por neuronas individuales 🧠 Ganó el Nobel de Medicina en 1906."
+},
+{
+"c": "personas",
+"k": [
+"mozart"
+],
+"a": "Mozart compuso más de 600 obras y empezó a componer de niño, con unos 5 años 🎼"
+},
+{
+"c": "tecnologia",
+"k": [
+"internet"
+],
+"a": "Internet es una red que conecta millones de ordenadores en todo el mundo 🌐 Nació de proyectos de investigación de los años 60-70, y la web (www) la inventó Tim Berners-Lee en 1989."
+},
+{
+"c": "tecnologia",
+"k": [
+"inteligencia artificial"
+],
+"a": "La inteligencia artificial son programas que aprenden patrones a partir de muchos datos para hacer tareas como entender texto o reconocer imágenes 🤖 ¡Como yo, pero en pequeñito!"
+},
+{
+"c": "tecnologia",
+"k": [
+"algoritmo"
+],
+"a": "Un algoritmo es una lista de pasos para resolver un problema, como una receta de cocina pero para ordenadores 📋"
+},
+{
+"c": "tecnologia",
+"k": [
+"gps"
+],
+"a": "El GPS calcula dónde estás midiendo cuánto tardan en llegar las señales de varios satélites 🛰️ Funciona sin internet, por eso mi mapa funciona sin datos."
+},
+{
+"c": "tecnologia",
+"k": [
+"wifi",
+"wi fi"
+],
+"a": "El wifi usa ondas de radio para conectar tus dispositivos al router sin cables 📶"
+},
+{
+"c": "tecnologia",
+"k": [
+"bluetooth"
+],
+"a": "El Bluetooth se llama así por un rey vikingo, Harald «Diente Azul», que unió tribus… igual que Bluetooth une aparatos 🦷💙"
+},
+{
+"c": "tecnologia",
+"k": [
+"contrasena",
+"contrasenas",
+"password"
+],
+"a": "Una buena contraseña es larga (mejor una frase), distinta en cada sitio y guardada en un gestor de contraseñas 🔐 Y activa la verificación en dos pasos siempre que puedas."
+},
+{
+"c": "tecnologia",
+"k": [
+"la nube",
+"nube informatica"
+],
+"a": "«La nube» son en realidad ordenadores de otras empresas en centros de datos, donde se guardan tus archivos para acceder desde cualquier sitio ☁️"
+},
+{
+"c": "tecnologia",
+"k": [
+"bateria",
+"baterias"
+],
+"a": "Las baterías de los móviles son de iones de litio 🔋 Para cuidarlas, evita el calor extremo; dejarlas a 0% a menudo tampoco les sienta bien."
+},
+{
+"c": "tecnologia",
+"k": [
+"primer ordenador",
+"ordenador",
+"computadora"
+],
+"a": "Los primeros ordenadores electrónicos, de los años 40, ocupaban habitaciones enteras 💻 Hoy tu móvil es millones de veces más potente que los que llevaron al ser humano a la Luna."
+},
+{
+"c": "tecnologia",
+"k": [
+"programar",
+"programacion"
+],
+"a": "Programar es darle instrucciones a un ordenador en un lenguaje que entienda, como Python o Kotlin 👩‍💻 ¡Yo estoy hecho en Kotlin!"
+},
+{
+"c": "mates",
+"k": [
+"numero pi",
+" pi "
+],
+"a": "Pi (π) es la relación entre la circunferencia de un círculo y su diámetro: 3,14159… 🥧 Tiene infinitos decimales sin patrón que se repita."
+},
+{
+"c": "mates",
+"k": [
+"numero primo",
+"numeros primos"
+],
+"a": "Un número primo solo se puede dividir entre 1 y entre sí mismo: 2, 3, 5, 7, 11, 13… 🔢 Hay infinitos."
+},
+{
+"c": "mates",
+"k": [
+"pitagoras"
+],
+"a": "El teorema de Pitágoras dice que en un triángulo rectángulo a² + b² = c², siendo c el lado más largo (la hipotenusa) 📐"
+},
+{
+"c": "mates",
+"k": [
+"cero"
+],
+"a": "El cero como número se desarrolló en la India hace unos 1.500 años, y llegó a Europa a través del mundo árabe 0️⃣"
+},
+{
+"c": "mates",
+"k": [
+"infinito"
+],
+"a": "El infinito no es un número, sino una idea: algo que no se acaba ♾️ Curiosamente, hay infinitos más grandes que otros."
+},
+{
+"c": "comida",
+"k": [
+"chocolate",
+"cacao"
+],
+"a": "El chocolate viene del cacao, que ya cultivaban los mayas y los aztecas 🍫 Llegó a Europa a través de España en el siglo XVI. Ojo: para perros y gatos es tóxico."
+},
+{
+"c": "comida",
+"k": [
+"paella"
+],
+"a": "La paella es originaria de Valencia 🥘 La valenciana tradicional lleva pollo, conejo, judía verde, garrofó, arroz, azafrán… ¡y nada de chorizo!"
+},
+{
+"c": "comida",
+"k": [
+"tomate"
+],
+"a": "El tomate llegó a Europa desde América en el siglo XVI 🍅 Botánicamente es una fruta, aunque lo usemos como verdura."
+},
+{
+"c": "comida",
+"k": [
+"cafe"
+],
+"a": "El café viene de las semillas de la planta del café, originaria de Etiopía ☕ La cafeína tarda unos 20 minutos en hacer efecto."
+},
+{
+"c": "comida",
+"k": [
+"patata"
+],
+"a": "La patata vino de los Andes, en América del Sur 🥔 Los incas ya cultivaban cientos de variedades."
+},
+{
+"c": "comida",
+"k": [
+"pizza"
+],
+"a": "La pizza moderna nació en Nápoles 🍕 La Margarita, con los colores de la bandera italiana, se asocia a la reina Margarita de Saboya."
+},
+{
+"c": "bienestar",
+"k": [
+"ansiedad",
+"nervios",
+"respirar"
+],
+"a": "Un truco para calmarte: respira 4 segundos dentro, aguanta 4, suelta en 4 y espera 4 🫁 Repítelo unas veces. Si la ansiedad te pasa a menudo, hablarlo con un profesional ayuda mucho."
+},
+{
+"c": "bienestar",
+"k": [
+"ejercicio",
+"deporte"
+],
+"a": "Se recomienda que los adultos hagan al menos 150 minutos de actividad moderada a la semana 🏃 Caminar rápido ya cuenta."
+},
+{
+"c": "bienestar",
+"k": [
+"concentrarme",
+"concentracion",
+"estudiar"
+],
+"a": "Para concentrarte prueba la técnica Pomodoro: 25 minutos de trabajo y 5 de descanso 🍅 Dime «pon un temporizador de 25 minutos» y te ayudo."
+},
+{
+"c": "bienestar",
+"k": [
+"motivacion",
+"motivarme"
+],
+"a": "Truco anti-pereza: empieza solo 2 minutos 🐾 Lo difícil es arrancar; una vez en marcha, suele ser más fácil seguir."
+},
+{
+"c": "cultura",
+"k": [
+"idioma mas hablado",
+"espanol hablantes"
+],
+"a": "El español es una de las lenguas con más hablantes nativos del mundo, solo por detrás del chino mandarín 🗣️ Lo hablan más de 500 millones de personas."
+},
+{
+"c": "cultura",
+"k": [
+"olimpiadas",
+"juegos olimpicos"
+],
+"a": "Los Juegos Olímpicos modernos empezaron en 1896 en Atenas 🏅 Los cinco anillos representan la unión de los continentes."
+},
+{
+"c": "cultura",
+"k": [
+"futbol"
+],
+"a": "El fútbol es el deporte más popular del mundo ⚽ Su reglamento moderno se fijó en Inglaterra en 1863."
+},
+{
+"c": "cultura",
+"k": [
+"musica",
+"notas musicales"
+],
+"a": "Hay 7 notas musicales: do, re, mi, fa, sol, la, si 🎵 Sus nombres vienen de un himno medieval en latín."
+},
+{
+"c": "cultura",
+"k": [
+"arco de colores",
+"colores primarios"
+],
+"a": "En pintura, los colores primarios tradicionales son rojo, amarillo y azul 🎨 En luz, como en las pantallas, son rojo, verde y azul (RGB)."
+},
+{
+"c": "cultura",
+"k": [
+"cuantas personas",
+"poblacion mundial"
+],
+"a": "En el mundo vivimos más de 8.000 millones de personas 🌍 La cifra exacta cambia cada día."
+},
+{
+"c": "cultura",
+"k": [
+"arco del triunfo",
+"torre eiffel"
+],
+"a": "La torre Eiffel se construyó para la Exposición Universal de París de 1889 🗼 Iba a ser temporal, pero se quedó porque servía como antena de radio."
+},
+{
+"c": "cultura",
+"k": [
+"sagrada familia",
+"gaudi"
+],
+"a": "La Sagrada Familia de Barcelona es obra de Antoni Gaudí; se empezó en 1882 y sigue en construcción ⛪ Gaudí está enterrado en su cripta."
+},
+{
+"c": "cultura",
+"k": [
+"alhambra"
+],
+"a": "La Alhambra de Granada es un palacio y fortaleza andalusí, sobre todo de los siglos XIII y XIV 🕌 Es uno de los monumentos más visitados de España."
+}
+]

@@ -1,0 +1,202 @@
+package com.nubo.pet.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.nubo.pet.Achievements
+import com.nubo.pet.PetViewModel
+import com.nubo.pet.Unlocks
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun StyleScreen(vm: PetViewModel) {
+    val look = vm.look
+    val lvl = vm.level
+    var name by remember(look.name) { mutableStateOf(look.name) }
+    var confirmWipe by remember { mutableStateOf(false) }
+    var key by remember { mutableStateOf("") }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.importModel(it) } }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(28.dp))) {
+            Creature(look, vm.mood, lvl, Modifier.fillMaxSize(), showScene = true,
+                tiltX = { vm.sensors.tiltX.floatValue }, tiltY = { vm.sensors.tiltY.floatValue },
+                onTap = vm::pet, onDoubleTap = vm::jump, onLongPress = vm::hug, onStroke = vm::stroke)
+        }
+
+        OutlinedTextField(
+            value = name, onValueChange = { name = it.take(16) }, label = { Text("Nombre") }, singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            trailingIcon = { TextButton(onClick = { if (name.isNotBlank()) vm.updateLook(look.copy(name = name.trim())) }) { Text("OK") } },
+        )
+
+        Section("Color")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Unlocks.colors.forEach { c ->
+                Box(Modifier.size(40.dp).background(Color(c), CircleShape)
+                    .border(if (c == look.color) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                    .clickable { vm.updateLook(look.copy(color = c)) })
+            }
+        }
+        Chooser("Especie y orejas", Unlocks.ears, look.ears, lvl) { vm.updateLook(look.copy(ears = it)) }
+        Chooser("Ojos", Unlocks.eyes, look.eyes, lvl) { vm.updateLook(look.copy(eyes = it)) }
+        Chooser("Estampado", Unlocks.patterns, look.pattern, lvl) { vm.updateLook(look.copy(pattern = it)) }
+        Chooser("Accesorios", Unlocks.accessories, look.accessory, lvl) { vm.updateLook(look.copy(accessory = it)) }
+        Chooser("Escenario", Unlocks.scenes, look.scene, lvl) { vm.updateLook(look.copy(scene = it)) }
+        Text("Sube de nivel enseñándole cosas, jugando, cuidándolo y explorando. En el nivel 3 crece y en el 6 evoluciona ✨",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+
+        // ---- jugar en la pantalla
+        SettingCard("🐾 Paseo por tu pantalla", vm.overlayOn, { vm.setOverlay(it) },
+            "${look.name} sale de la app y pasea por encima de lo que estés usando. Arrástralo, suéltalo para que caiga, tócalo… " +
+                "y caza las galletas que aparecen para darle de comer. Mantenlo pulsado para que vuelva a casa.")
+        SettingCard("🔊 Voz", vm.voiceOn, { vm.setVoice(it) },
+            "Lee en voz alta lo que dice, con la voz del propio Android (funciona sin conexión si tienes la voz en español descargada). " +
+                "Con el 🎤 del chat puedes hablarle.")
+
+        // ---- ayuda de Claude
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("🤝 Ayuda de Claude (con internet)", fontWeight = FontWeight.Bold)
+                Text(if (vm.claudeOn) "Conectado ✅ Cuando ${look.name} no sepa algo y haya internet, me lo preguntará y lo guardará para responder después sin conexión. " +
+                    "También puedes decirle «pregúntale a Claude …»."
+                else "Opcional. Pega una clave de API de Anthropic (console.anthropic.com). Cada pregunta cuesta una fracción de céntimo. La clave solo se guarda en tu móvil.",
+                    style = MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(key, { key = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("sk-ant-…") },
+                        visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                    Spacer(Modifier.width(8.dp))
+                    Button(onClick = { vm.setClaudeKey(key); key = "" }) { Text(if (vm.claudeOn) "Cambiar" else "Conectar") }
+                }
+                if (vm.claudeOn) TextButton(onClick = { vm.setClaudeKey("") }) { Text("Desconectar", color = MaterialTheme.colorScheme.error) }
+            }
+        }
+
+        // ---- cerebro local
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("🧠 Cerebro IA sin conexión", fontWeight = FontWeight.Bold)
+                Text(
+                    when {
+                        vm.llmBusy -> "Cargando cerebro…"
+                        vm.llmReady -> "Activado. ${look.name} puede responder casi cualquier pregunta sin internet ⚡"
+                        else -> "Opcional. Ya trae de serie una enciclopedia con ${vm.knowledgeCount} temas. Para responder a CUALQUIER cosa sin internet, " +
+                            "descarga una vez (con WiFi) un modelo .task de MediaPipe, p. ej. «Gemma 3 1B int4» (~550 MB) de Kaggle o Hugging Face, e impórtalo. " +
+                            "Recomendado: 6 GB de RAM o más."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (vm.llmBusy) CircularProgressIndicator(Modifier.size(28.dp))
+                else if (vm.llmReady) OutlinedButton(onClick = vm::removeModel) { Text("Quitar modelo") }
+                else Button(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Importar modelo (.task)") }
+            }
+        }
+
+        // ---- logros
+        Section("🏆 Logros  ${vm.achievements.size}/${Achievements.all.size}")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Achievements.all.forEach { (id, title, desc) ->
+                val got = id in vm.achievements
+                Surface(shape = RoundedCornerShape(14.dp), color = if (got) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.width(158.dp)) {
+                    Column(Modifier.padding(10.dp)) {
+                        Text((if (got) "🏆 " else "🔒 ") + title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                        Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                    }
+                }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("📊 Memoria", fontWeight = FontWeight.Bold)
+                Spacer(Modifier.size(4.dp))
+                Text("Nivel $lvl · ${vm.xp} XP · racha ${vm.streak} días\n${vm.factsCount} cosas aprendidas · ${vm.knowledgeCount} temas de serie · " +
+                    "${vm.objectsCount} objetos · ${vm.places.size} sitios · ${vm.trail.size} puntos de mapa", style = MaterialTheme.typography.bodySmall)
+                Text("Todo se guarda solo en tu móvil.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                TextButton(onClick = { confirmWipe = true }) { Text("Borrar memoria y empezar de cero", color = MaterialTheme.colorScheme.error) }
+            }
+        }
+    }
+
+    if (confirmWipe) AlertDialog(
+        onDismissRequest = { confirmWipe = false },
+        title = { Text("¿Seguro?") },
+        text = { Text("${look.name} olvidará todo lo aprendido, sus sitios, logros y nivel. No se puede deshacer.") },
+        confirmButton = { TextButton(onClick = { vm.wipeMemory(); confirmWipe = false }) { Text("Borrar", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = { confirmWipe = false }) { Text("Cancelar") } },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Chooser(title: String, options: List<Pair<String, Int>>, selected: Int, level: Int, onPick: (Int) -> Unit) {
+    Section(title)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEachIndexed { i, (n, need) ->
+            val ok = level >= need
+            FilterChip(selected = selected == i, enabled = ok, onClick = { onPick(i) }, label = { Text(if (ok) n else "🔒 $n · Nv $need") })
+        }
+    }
+}
+
+@Composable
+private fun SettingCard(title: String, on: Boolean, onChange: (Boolean) -> Unit, desc: String) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Switch(checked = on, onCheckedChange = onChange)
+            }
+            Text(desc, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun Section(t: String) = Text(t, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)

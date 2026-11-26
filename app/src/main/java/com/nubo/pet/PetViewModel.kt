@@ -1,0 +1,472 @@
+package com.nubo.pet
+
+import android.app.Application
+import android.content.Intent
+import android.content.IntentFilter
+import android.location.Location
+import android.net.Uri
+import android.os.BatteryManager
+import android.provider.Settings
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalTime
+import kotlin.random.Random
+
+class PetViewModel(app: Application) : AndroidViewModel(app) {
+    private val mem = Memory(File(app.filesDir, "nubo.json")).apply { load() }
+    private val llm = LocalLlm(app)
+    private val claude = ClaudeHelper(app).apply { apiKey = mem.claudeKey }
+    private val knowledge = loadKnowledge(app)
+    private val brain = Brain(mem, llm, knowledge)
+    val sensors = SensorHub(app)
+    val tracker = LocationTracker(app)
+    private var voice: Voice? = null
+
+    val messages = mutableStateListOf<ChatMsg>().apply { addAll(mem.chat.takeLast(80)) }
+    val places = mutableStateListOf<Place>().apply { addAll(mem.places) }
+    val achievements = mutableStateListOf<String>().apply { addAll(mem.achievements) }
+    val trail: List<DoubleArray> get() = mem.trail
+    var trailVersion by mutableIntStateOf(0); private set
+
+    var look by mutableStateOf(mem.look); private set
+    var xp by mutableIntStateOf(mem.xp); private set
+    val level get() = levelFor(xp)
+    var energy by mutableFloatStateOf(mem.energy); private set
+    var happiness by mutableFloatStateOf(mem.happiness); private set
+    var streak by mutableIntStateOf(mem.streak); private set
+    var thinking by mutableStateOf(false); private set
+    var typing by mutableStateOf(false)
+    var target by mutableStateOf<Place?>(null)
+    var llmReady by mutableStateOf(false); private set
+    var llmBusy by mutableStateOf(false); private set
+    var voiceOn by mutableStateOf(mem.voice); private set
+    var claudeOn by mutableStateOf(claude.configured); private set
+    var overlayOn by mutableStateOf(false); private set
+    var sleeping by mutableStateOf(false); private set
+    var torchOn by mutableStateOf(false); private set
+    private var reaction by mutableStateOf<Mood?>(null)
+    private var reactionJob: Job? = null
+
+    val events = MutableSharedFlow<UiEvent>(extraBufferCapacity = 8)
+    val fx = MutableSharedFlow<Fx>(extraBufferCapacity = 8)
+    val factsCount get() = mem.facts.size
+    val objectsCount get() = mem.objects.size
+    val knowledgeCount get() = knowledge.size
+    val lastPetMessage get() = messages.lastOrNull { it.fromPet }?.text
+
+    private var foreground = false
+    private var mapVisible = false
+    private var lastInteraction = System.currentTimeMillis()
+    private var lastPetTalk = 0L
+    private val saveLock = Mutex()
+
+    /** Estado de ánimo visible: reacción momentánea > lo que pasa ahora > necesidades. */
+    val mood: Mood
+        get() = reaction ?: when {
+            sleeping -> Mood.SLEEPY
+            thinking || typing -> Mood.CURIOUS
+            sensors.dark || sensors.covered -> Mood.SLEEPY
+            energy < 25 -> Mood.HUNGRY
+            happiness < 30 -> Mood.SAD
+            happiness > 85 -> Mood.LOVE
+            happiness > 70 -> Mood.HAPPY
+            else -> Mood.NEUTRAL
+        }
+
+    init {
+        // Como un Tamagotchi: el tiempo pasa aunque la app esté cerrada
+        val hours = (System.currentTimeMillis() - mem.lastSeen) / 3_600_000f
+        energy = (energy - hours * 3f).coerceIn(5f, 100f)
+        happiness = (happiness - hours * 2f).coerceIn(10f, 100f)
+        when {
+            messages.isEmpty() -> say("¡Hola! Soy ${look.name}, un ajolote 🦎 Acabo de nacer en tu móvil y quiero aprenderlo TODO. ¿Cómo te llamas? (Escribe «me llamo …»)", Mood.EXCITED)
+            hours > 12 -> say("¡Has vuelto! 🥺 Han pasado ${hours.toInt()} horas… te eché de menos.", Mood.SAD)
+            hours > 1 -> say(listOf("¡Hola de nuevo! 👋", "¡Bienvenido de vuelta! ✨", "¡Por fin! Me aburría 😴").random(), Mood.HAPPY)
+        }
+        checkStreak()
+        brain.askClaude = { q, c -> claude.ask(q, c, look.name) }
+        tracker.onUpdate = ::onLocation
+        viewModelScope.launch { if (llm.modelFile.exists()) { llmBusy = true; llmReady = llm.load(); llmBusy = false } }
+        viewModelScope.launch {
+            sensors.shakes.collect {
+                react(Mood.DIZZY, 2500)
+                if (mem.inc("shakes") == 10) unlock("shake")
+                talkMaybe(listOf("¡Uuuuh! ¡Que me mareooo! 😵‍💫", "¡Terremotooo! 🌪️", "Vale, vale, ¡ya estoy despierto! 😵").random())
+                events.tryEmit(UiEvent.Haptic(true))
+            }
+        }
+        viewModelScope.launch {
+            snapshotFlow { sensors.dark }.drop(1).collect { d ->
+                if (d) talkMaybe("Uy, qué oscuro… 🥱 me entra sueñito") else { sleeping = false; talkMaybe("¡Luz! ¡Buenos días! ☀️") }
+            }
+        }
+        viewModelScope.launch { snapshotFlow { sensors.covered }.drop(1).collect { if (it) talkMaybe("¿Eh? ¿Quién ha apagado la luz? 🙈") } }
+        viewModelScope.launch { tick() }
+    }
+
+    // ---------------- chat ----------------
+    fun send(text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty() || thinking) return
+        messages += ChatMsg(false, clean)
+        lastInteraction = System.currentTimeMillis()
+        typing = false; sleeping = false
+        val hour = LocalTime.now().hour
+        if (hour in 0..4) unlock("night")
+        viewModelScope.launch {
+            thinking = true
+            val r = brain.respond(clean, ctx())
+            thinking = false
+            happiness = (happiness + 2f).coerceAtMost(100f)
+            say(r.text, r.mood)
+            r.fx?.let { fx.tryEmit(it) }
+            gainXp(r.xp)
+            r.action?.let { handle(it) }
+            checkAchievements()
+            save()
+        }
+    }
+
+    fun quick(text: String) = send(text)
+
+    private fun say(text: String, mood: Mood) {
+        messages += ChatMsg(true, text)
+        if (messages.size > 120) messages.removeRange(0, 40)
+        react(mood, 3500)
+        if (voiceOn && foreground) voice?.say(text)
+    }
+
+    private fun talkMaybe(text: String) {
+        val now = System.currentTimeMillis()
+        if (!foreground || now - lastPetTalk < 8000) return
+        lastPetTalk = now
+        messages += ChatMsg(true, text)
+    }
+
+    private fun react(m: Mood, ms: Long) {
+        reaction = m
+        reactionJob?.cancel()
+        reactionJob = viewModelScope.launch { delay(ms); reaction = null }
+    }
+
+    private fun gainXp(n: Int) {
+        if (n <= 0) return
+        val before = level
+        xp += n; mem.xp = xp
+        if (level > before) {
+            val all = Unlocks.accessories + Unlocks.eyes + Unlocks.ears + Unlocks.patterns + Unlocks.scenes
+            val unlocked = all.filter { it.second == level }.map { it.first }
+            val extra = if (unlocked.isNotEmpty()) "\nDesbloqueado en «Estilo»: ${unlocked.joinToString()} ✨" else ""
+            val evo = when (level) { 3 -> "\n¡He crecido! 🌱"; 6 -> "\n¡He evolucionado! Mira qué brillo ✨"; else -> "" }
+            say("¡¡SUBO A NIVEL $level!! 🎉$evo$extra", Mood.EXCITED)
+            fx.tryEmit(Fx.CONFETTI)
+            events.tryEmit(UiEvent.Haptic(true))
+            if (level >= 5) unlock("lvl5"); if (level >= 10) unlock("lvl10")
+        }
+    }
+
+    // ---------------- logros y rachas ----------------
+    private fun unlock(id: String) {
+        if (id in mem.achievements) return
+        val a = Achievements.all.firstOrNull { it.first == id } ?: return
+        mem.achievements += id; achievements += id
+        messages += ChatMsg(true, "🏆 ¡Logro desbloqueado: «${a.second}»! ${a.third}.")
+        fx.tryEmit(Fx.STARS)
+        xp += 10; mem.xp = xp
+    }
+
+    private fun checkAchievements() {
+        val f = mem.facts.size
+        if (f >= 1) unlock("first_fact"); if (f >= 10) unlock("ten_facts"); if (f >= 50) unlock("fifty_facts")
+        if (mem.userName != null) unlock("name")
+        if (mem.places.isNotEmpty()) unlock("first_place")
+        if (mem.trail.size >= 300) unlock("explorer")
+        if (mem.count("games") >= 10) unlock("gamer"); if (mem.count("wins") >= 5) unlock("winner")
+        if (mem.count("feeds") >= 10) unlock("feed10"); if (mem.count("pets") >= 50) unlock("pet50")
+        if (mem.count("diary") >= 5) unlock("diary")
+        if (mem.count("claude") >= 1) unlock("claude"); if (mem.count("encyclopedia") >= 20) unlock("curious")
+        if (mem.count("snacks") >= 10) unlock("snacks")
+        if (llmReady) unlock("brain")
+    }
+
+    private fun checkStreak() {
+        val today = LocalDate.now().toEpochDay()
+        if (mem.lastDay == today) return
+        mem.streak = if (mem.lastDay == today - 1) mem.streak + 1 else 1
+        mem.lastDay = today; streak = mem.streak
+        if (mem.streak > 1) {
+            messages += ChatMsg(true, "🔥 ¡Llevamos ${mem.streak} días seguidos juntos! +${mem.streak.coerceAtMost(10) * 2} XP")
+            gainXp(mem.streak.coerceAtMost(10) * 2)
+        }
+        if (mem.streak >= 3) unlock("streak3"); if (mem.streak >= 7) unlock("streak7")
+    }
+
+    // ---------------- acciones del cerebro ----------------
+    private suspend fun handle(a: PetAction) {
+        val ctx = getApplication<Application>()
+        when (a) {
+            is PetAction.SavePlace -> {
+                val l = tracker.current
+                if (l == null) { say("Aún no tengo señal GPS 🛰️ Activa la ubicación (y dame permiso) y vuelve a pedírmelo.", Mood.SAD); return }
+                val p = Place(a.name, l.latitude, l.longitude)
+                places.removeAll { norm(it.name) == norm(a.name) }; places += p
+                mem.places.removeAll { norm(it.name) == norm(a.name) }; mem.places += p
+                say("📍 «${a.name}» guardado en mi mapa (precisión ±${l.accuracy.toInt()} m).", Mood.HAPPY)
+            }
+            is PetAction.GuideTo -> { target = a.place; events.emit(UiEvent.OpenTab(1)) }
+            is PetAction.MapsSearch -> {
+                val l = tracker.current
+                val base = if (l != null) "geo:${l.latitude},${l.longitude}" else "geo:0,0"
+                events.emit(UiEvent.OpenUri("$base?q=${Uri.encode(a.query)}"))
+            }
+            is PetAction.MapsNavigate -> events.emit(UiEvent.OpenUri("google.navigation:q=${Uri.encode(a.query)}&mode=w", MAPS_PKG))
+            is PetAction.Rename -> updateLook(look.copy(name = a.name))
+            is PetAction.Timer -> events.emit(UiEvent.Timer(a.seconds, a.label))
+            is PetAction.Alarm -> events.emit(UiEvent.Alarm(a.hour, a.minute, a.label))
+            is PetAction.Remind -> {
+                Tools.remind(ctx, a.minutes, a.text, look.name)
+                events.emit(UiEvent.AskNotifications)
+            }
+            is PetAction.Torch -> {
+                val ok = Tools.torch(ctx, a.on)
+                torchOn = ok && a.on
+                if (!ok) say("Mmm, tu móvil no me deja usar la linterna 🔦😢", Mood.SAD)
+            }
+            is PetAction.Open -> events.emit(UiEvent.OpenTab(a.tab))
+            PetAction.Feed -> feed()
+            PetAction.Sleep -> { sleeping = true; energy = (energy + 10f).coerceAtMost(100f) }
+        }
+    }
+
+    // ---------------- cuidados y gestos ----------------
+    fun feed() {
+        if (energy > 95) { say("Estoy llenísimo… 🫃 no me cabe ni una miga", Mood.SLEEPY); return }
+        energy = (energy + 25f).coerceAtMost(100f); happiness = (happiness + 5f).coerceAtMost(100f)
+        mem.energy = energy; mem.happiness = happiness
+        mem.inc("feeds"); react(Mood.EXCITED, 2000); fx.tryEmit(Fx.FOOD)
+        gainXp(2); checkAchievements()
+    }
+
+    fun pet() {
+        happiness = (happiness + 2f).coerceAtMost(100f)
+        sleeping = false
+        react(Mood.EXCITED, 1200)
+        lastInteraction = System.currentTimeMillis()
+        mem.inc("pets"); if (mem.count("pets") % 10 == 0) gainXp(1)
+        events.tryEmit(UiEvent.Haptic(false))
+        if (Random.nextFloat() < 0.25f) talkMaybe(listOf("¡Jijiji, cosquillas! 🤭", "¡Más mimos! 🥰", "¡Ay, que me haces reír! 😆").random())
+        checkAchievements()
+    }
+
+    fun stroke() {
+        happiness = (happiness + 3f).coerceAtMost(100f)
+        react(Mood.LOVE, 1800); fx.tryEmit(Fx.HEARTS)
+        mem.inc("pets"); events.tryEmit(UiEvent.Haptic(false))
+        talkMaybe(listOf("Mmmmm, qué gustito 😌", "¡Sigue, sigue! 💖", "Prrrr… espera, eso es de gatos 🙃").random())
+        checkAchievements()
+    }
+
+    fun hug() {
+        happiness = (happiness + 6f).coerceAtMost(100f)
+        react(Mood.LOVE, 2500); fx.tryEmit(Fx.HEARTS)
+        events.tryEmit(UiEvent.Haptic(true))
+        talkMaybe(listOf("🫂 ¡Abrazo de ajolote!", "¡Qué abrazo más blandito! 💕", "No me sueltes nunca 🥹").random())
+    }
+
+    fun jump() {
+        react(Mood.EXCITED, 1500); fx.tryEmit(Fx.STARS)
+        talkMaybe(listOf("¡Wiiiii! 🤸", "¡Mira qué salto! 🚀", "¡Voltereta! 🌀").random())
+    }
+
+    fun updateLook(l: Look) { look = l; mem.look = l; save() }
+
+    // ---------------- ajustes ----------------
+    fun setVoice(on: Boolean) {
+        voiceOn = on; mem.voice = on
+        if (on && voice == null) voice = Voice(getApplication())
+        if (!on) voice?.stop()
+        save()
+    }
+
+    fun setClaudeKey(key: String) {
+        mem.claudeKey = key.trim(); claude.apiKey = mem.claudeKey; claudeOn = claude.configured; save()
+        say(if (claudeOn) "¡Conectado con Claude! 🤝 Cuando tengas internet y no sepa algo, se lo preguntaré y lo aprenderé." else "Esa clave no parece válida (empieza por sk-ant-…) 🤔", if (claudeOn) Mood.EXCITED else Mood.CURIOUS)
+    }
+
+    fun setOverlay(on: Boolean) {
+        val ctx = getApplication<Application>()
+        if (on && !Settings.canDrawOverlays(ctx)) {
+            events.tryEmit(UiEvent.OpenUri("package:${ctx.packageName}", OVERLAY_SETTINGS))
+            return
+        }
+        overlayOn = on; mem.overlayOn = on
+        OverlayService.prefs(ctx).edit().putBoolean("stopped", !on).apply()
+        val i = Intent(ctx, OverlayService::class.java)
+        if (on) { ctx.startForegroundService(i); unlock("overlay") } else ctx.stopService(i)
+        save()
+    }
+
+    private fun syncOverlay() {
+        val ctx = getApplication<Application>()
+        val p = OverlayService.prefs(ctx)
+        val gx = p.getInt("xp", 0); val sn = p.getInt("snacks", 0); val pt = p.getInt("pets", 0)
+        if (gx + sn + pt > 0) {
+            p.edit().putInt("xp", 0).putInt("snacks", 0).putInt("pets", 0).apply()
+            mem.inc("snacks", sn); mem.inc("pets", pt)
+            energy = (energy + sn * 8f).coerceAtMost(100f); happiness = (happiness + pt * 2f + sn * 3f).coerceAtMost(100f)
+            if (sn > 0) messages += ChatMsg(true, "¡Me he comido $sn ${if (sn == 1) "galleta" else "galletas"} paseando por tu pantalla! 🍪😋")
+            gainXp(gx); checkAchievements()
+        }
+        if (p.getBoolean("stopped", true)) overlayOn = false
+    }
+
+    // ---------------- mapa ----------------
+    fun saveHere(name: String) = viewModelScope.launch { handle(PetAction.SavePlace(name.ifBlank { "sitio ${places.size + 1}" })); checkAchievements(); save() }
+
+    fun deletePlace(p: Place) {
+        places.remove(p); mem.places.remove(p)
+        if (target == p) target = null
+        save()
+    }
+
+    fun openInMaps(p: Place) { events.tryEmit(UiEvent.OpenUri("google.navigation:q=${p.lat},${p.lon}&mode=w", MAPS_PKG)) }
+
+    fun searchMaps(q: String) = viewModelScope.launch { handle(PetAction.MapsSearch(q)) }
+
+    private fun onLocation(l: Location) {
+        val last = mem.trail.lastOrNull()
+        val res = FloatArray(1)
+        if (last != null) Location.distanceBetween(last[0], last[1], l.latitude, l.longitude, res)
+        if (last == null || (res[0] > 8f && l.accuracy < 40f)) {
+            mem.trail += doubleArrayOf(l.latitude, l.longitude)
+            if (mem.trail.size > 4000) mem.trail.subList(0, 500).clear()
+            trailVersion++
+            if (trailVersion % 25 == 0) gainXp(1) // explorar también enseña
+        }
+        target?.let { t ->
+            Location.distanceBetween(l.latitude, l.longitude, t.lat, t.lon, res)
+            if (res[0] < 15f) {
+                target = null
+                say("¡¡Hemos llegado a «${t.name}»!! 🎉🐾", Mood.EXCITED)
+                fx.tryEmit(Fx.CONFETTI); unlock("arrive")
+                gainXp(10); save()
+            }
+        }
+    }
+
+    // ---------------- ciclo de vida ----------------
+    fun onForeground(fg: Boolean) {
+        foreground = fg
+        if (fg) {
+            sensors.start(); sensors.setCompass(mapVisible); tracker.start(mapVisible)
+            if (voiceOn && voice == null) voice = Voice(getApplication())
+            checkStreak(); syncOverlay()
+        } else {
+            sensors.stop(); tracker.stop(); voice?.stop(); save()
+        }
+    }
+
+    fun onMapVisible(v: Boolean) {
+        mapVisible = v
+        if (!foreground) return
+        sensors.setCompass(v); tracker.start(v)
+    }
+
+    fun onPermissionsResult() { if (foreground) { tracker.start(mapVisible); sensors.registerSteps() } }
+
+    private suspend fun tick() {
+        var n = 0
+        while (true) {
+            delay(30_000)
+            n++
+            energy = (energy - 0.4f).coerceAtLeast(0f)
+            happiness = (happiness - 0.25f).coerceAtLeast(0f)
+            mem.energy = energy; mem.happiness = happiness
+            if (!foreground) continue
+            val idle = System.currentTimeMillis() - lastInteraction
+            if (idle > 60_000 && !thinking && !typing && !sleeping && Random.nextFloat() < 0.35f) {
+                brain.idleThought(ctx())?.let { (txt, m) -> say(txt, m); lastInteraction = System.currentTimeMillis() }
+            }
+            if (n % 4 == 0) { syncOverlay(); save() }
+        }
+    }
+
+    private fun steps(): Int {
+        val total = sensors.stepTotal
+        if (total < 0) return -1
+        val today = LocalDate.now().toEpochDay().toInt()
+        if (mem.count("stepDay") != today || total < mem.count("stepBase")) {
+            mem.counters["stepDay"] = today; mem.counters["stepBase"] = total.toInt()
+        }
+        return (total - mem.count("stepBase")).toInt()
+    }
+
+    private fun ctx() = Ctx(battery(), sensors.dark, LocalTime.now().hour, level, messages.takeLast(6), steps())
+
+    private fun battery(): Int {
+        val i: Intent? = getApplication<Application>().registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val lvl = i?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = i?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        return if (lvl < 0) -1 else lvl * 100 / scale
+    }
+
+    fun save() {
+        mem.chat.clear(); mem.chat.addAll(messages.takeLast(80))
+        mem.energy = energy; mem.happiness = happiness; mem.xp = xp; mem.look = look
+        val json = mem.snapshot()
+        viewModelScope.launch(Dispatchers.IO) { saveLock.withLock { runCatching { mem.write(json) } } }
+    }
+
+    // ---------------- IA local ----------------
+    fun importModel(uri: Uri) = viewModelScope.launch {
+        llmBusy = true
+        say("Instalando mi cerebro nuevo… esto puede tardar un poco 🧠⏳", Mood.CURIOUS)
+        llmReady = llm.import(uri)
+        llmBusy = false
+        if (llmReady) { say("¡¡Cerebro instalado!! Ahora puedo pensar sin internet 🤯⚡", Mood.EXCITED); gainXp(20); unlock("brain") }
+        else say("Uy, ese archivo no me sirve 😵 Necesito un modelo .task de MediaPipe (por ejemplo Gemma 3 1B).", Mood.SAD)
+    }
+
+    fun removeModel() { llm.remove(); llmReady = false }
+
+    fun wipeMemory() {
+        mem.wipe(); messages.clear(); places.clear(); achievements.clear(); target = null
+        look = mem.look; xp = 0; energy = 80f; happiness = 70f; streak = 0; trailVersion++
+        say("¿Eh? ¿Dónde estoy? 🐣 ¡Hola! Soy nuevo aquí. ¿Cómo te llamas?", Mood.CURIOUS)
+        save()
+    }
+
+    override fun onCleared() { save(); llm.close(); voice?.shutdown(); if (torchOn) Tools.torch(getApplication(), false) }
+
+    companion object {
+        const val MAPS_PKG = "com.google.android.apps.maps"
+        const val OVERLAY_SETTINGS = "overlay-settings"
+
+        fun loadKnowledge(app: Application): List<KnowEntry> = runCatching {
+            val a = JSONArray(app.assets.open("conocimiento.json").bufferedReader().readText())
+            (0 until a.length()).map { i ->
+                val o = a.getJSONObject(i); val k = o.getJSONArray("k")
+                KnowEntry(o.getString("c"), (0 until k.length()).map { k.getString(it) }, o.getString("a"))
+            }
+        }.getOrDefault(emptyList())
+    }
+}

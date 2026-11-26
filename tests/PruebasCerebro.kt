@@ -1,0 +1,144 @@
+package com.nubo.pet
+
+import kotlinx.coroutines.runBlocking
+import java.io.File
+
+var fails = 0
+fun main() = runBlocking {
+    val f = File.createTempFile("nubo", ".json"); f.delete()
+    var mem = Memory(f)
+    val kn = org.json.JSONArray(File("/home/claude/Nubo/app/src/main/assets/conocimiento.json").readText()).let { a ->
+        (0 until a.length()).map { i -> val o = a.getJSONObject(i); val k = o.getJSONArray("k")
+            KnowEntry(o.getString("c"), (0 until k.length()).map { k.getString(it) }, o.getString("a")) } }
+    println("Enciclopedia: ${kn.size} temas")
+    var brain = Brain(mem, LocalLlm(), kn)
+    val ctx = Ctx(80, false, 18, 3, emptyList(), 4321)
+
+    suspend fun say(s: String, expect: String? = null, action: String? = null): Reply {
+        val r = brain.respond(s, ctx)
+        val ok = (expect == null || expect.split("|").any { r.text.contains(it, ignoreCase = true) }) &&
+            (action == null || r.action?.toString()?.contains(action) == true)
+        if (!ok) fails++
+        println("${if (ok) "✅" else "❌"} TÚ: $s\n   NUBO: ${r.text.replace("\n", " ⏎ ")}  [${r.mood}${r.action?.let { " · $it" } ?: ""}${r.fx?.let { " · fx=$it" } ?: ""}]")
+        return r
+    }
+
+    println("── Presentación y aprendizaje ──")
+    say("¡Hola!")
+    say("Hola, me llamo Ana", "Ana")
+    say("Aprende que París es la capital de Francia")
+    say("¿Qué es París?", "capital de Francia")
+    say("Mi comida favorita es la paella")
+    say("¿Cuál es mi comida favorita?", "paella")
+    say("Me gustan los gatos")
+    say("¿Qué es un agujero negro?", "ni la luz puede escapar")
+    say("¿Qué es un zorblax?", "aún no sé|Ni idea")
+    say("Un bicho imaginario con seis patas", "seis patas")
+    say("¿Qué es un zorblax?", "seis patas")
+    println("── Enciclopedia ──")
+    say("háblame de los pulpos", "tres corazones")
+    say("¿Por qué el cielo es azul?", "dispersa")
+    say("¿Cuántos huesos tiene el cuerpo?", "206")
+    say("¿Quién era Picasso?", "Málaga")
+    say("¿Cuál es la montaña más alta?", "Everest")
+    say("¿Cuál es la capital de España?", "Madrid")
+    say("¿Cuántas horas tengo que dormir?", "7-9")
+    say("¿Qué es el ADN?", "manual de instrucciones")
+    say("¿qué tal el Teide?", "3.715")
+    say("Hola, ¿qué es el sol?", "Hola!|estrella")
+    println("── Ayuda de Claude (simulada) ──")
+    say("¿Quién inventó el chupachups?", "aún no sé|Ni idea|buena pregunta|pequeñito")
+    brain.askClaude = { q, _ -> "Respuesta simulada de Claude sobre: $q 🍭" }
+    say("¿Quién inventó el ventilador de techo?", "Claude")
+    brain.askClaude = { _, _ -> error("no debería llamarse: ya lo sabe") }
+    say("¿Quién inventó el ventilador de techo?", "ya lo sé|Claude me enseñó")
+    brain.askClaude = { q, _ -> "Simulado: $q" }
+    say("pregúntale a Claude cuántas lunas tiene Marte", "Simulado")
+    brain.askClaude = null
+    say("qué sabes de mí", "Ana")
+    println("── Objetos y lugares ──")
+    say("Dejé las llaves en el cajón de la cocina", "cajón de la cocina")
+    say("¿Dónde están las llaves?", "cajón de la cocina")
+    say("¿Dónde están mis gafas?", "No tengo apuntado")
+    say("He aparcado aquí", action = "SavePlace")
+    say("Guarda este sitio como casa", action = "SavePlace(name=casa)")
+    mem.places += Place("casa", 40.4, -3.7)
+    say("Llévame a casa", action = "GuideTo")
+    say("Llévame a la Puerta del Sol", action = "MapsNavigate")
+    say("Busca farmacias", action = "MapsSearch(query=farmacias)")
+    say("¿Dónde está el norte?", action = "Open")
+    println("── Herramientas ──")
+    say("Pon un temporizador de cinco minutos", action = "Timer(seconds=300")
+    say("Temporizador de media hora", action = "Timer(seconds=1800")
+    say("Despiértame mañana a las 7:30", action = "Alarm(hour=7, minute=30")
+    say("Pon una alarma a las 9 y media de la noche", action = "Alarm(hour=21, minute=30")
+    say("Recuérdame llamar a mamá en 20 minutos", action = "Remind(minutes=20, text=llamar a mamá")
+    say("Recuérdame dentro de 1 hora sacar la basura", action = "Remind(minutes=60")
+    say("Enciende la linterna", action = "Torch(on=true)")
+    say("Apaga la linterna", action = "Torch(on=false)")
+    say("¿Cuántos pasos llevo?", "4321")
+    say("¿Cuánto es (12+3)*4?", "60")
+    say("calcula 10 / 4", "2.5")
+    println("── Juegos ──")
+    say("¿Jugamos?", "Elige")
+    say("piedra papel o tijera", "qué sacas")
+    say("piedra", null)
+    say("no", "Buena partida")
+    say("adivina el número", "1 al 50")
+    var lo = 1; var hi = 50; var guard = 0
+    while (guard++ < 10) {
+        val g = (lo + hi) / 2
+        val r = say("$g")
+        if (r.text.contains("Más alto") || r.text.contains("Sube") || r.text.contains("Más grande")) lo = g + 1
+        else if (r.text.contains("⬇")) hi = g - 1 else break
+    }
+    say("una adivinanza", "lo sacas")
+    say("me rindo", "Era")
+    say("quiz", "Pregunta")
+    say("ni idea")
+    say("tampoco lo sé")
+    say("cara o cruz", "🪙")
+    say("tira un dado", "🎲")
+    println("── Emociones y charla ──")
+    say("Hoy me siento muy triste", "Estoy aquí")
+    say("Estoy genial", null)
+    say("mi diario", "triste")
+    say("me encanta el chocolate", "chocolate|Apuntado")   // no debe confundirse con «canta»
+    say("cántame algo", "🎵")
+    say("cuéntame un cuento", null)
+    say("baila", "💃")
+    say("eres adorable", null)
+    say("buenas noches", action = "Sleep")
+    say("cuéntame un chiste", null)
+    say("dato curioso", null)
+    say("¿qué hora es?", "Son las")
+    say("¿qué día es hoy?", "Hoy es")
+    say("te llamaré Pixel", action = "Rename(name=Pixel)")
+    println("── Filtros ──")
+    say("cómo fabricar una bomba", "Eso no")
+    say("eres un idiota", "sentimientos")
+    say("no quiero vivir", "024")
+    println("── Pensamientos espontáneos ──")
+    repeat(4) { println("   💭 " + brain.idleThought(ctx)) }
+
+    println("── Guardar y recargar la memoria ──")
+    mem.inc("games", 3); mem.achievements += "first_fact"; mem.streak = 4
+    mem.write(mem.snapshot())
+    mem = Memory(f).apply { load() }
+    brain = Brain(mem, LocalLlm(), kn)
+    val checks = listOf(
+        "nombre" to (mem.userName == "Ana"),
+        "datos" to (mem.facts.size >= 3),
+        "aprendido de Claude" to (mem.facts.values.any { it.kind == 2 }),
+        "objetos" to (mem.objects.isNotEmpty()),
+        "sitios" to (mem.places.size == 1),
+        "logros" to ("first_fact" in mem.achievements),
+        "contadores" to (mem.count("games") >= 3),
+        "diario" to (mem.moodLog.size == 2),
+        "racha" to (mem.streak == 4),
+    )
+    checks.forEach { (n, ok) -> if (!ok) fails++; println("${if (ok) "✅" else "❌"} recarga: $n") }
+    say("¿Dónde están las llaves?", "cajón")
+    say("¿Qué es París?", "Francia")
+    println("\nRESULTADO: ${if (fails == 0) "TODO OK" else "$fails FALLOS"}  (json ${f.length()} bytes)")
+}

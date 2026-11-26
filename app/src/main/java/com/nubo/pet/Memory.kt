@@ -1,0 +1,117 @@
+package com.nubo.pet
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Toda la memoria de Nubo, guardada en un único JSON local (sin internet, sin cuentas).
+ * Se modifica solo desde el hilo principal; el guardado en disco se hace en segundo plano.
+ */
+class Memory(private val file: File) {
+    var look = Look()
+    var xp = 0
+    var energy = 80f
+    var happiness = 70f
+    var lastSeen = System.currentTimeMillis()
+    var userName: String? = null
+    val facts = LinkedHashMap<String, Fact>()        // clave normalizada -> dato
+    val objects = LinkedHashMap<String, String>()    // objeto -> dónde está
+    val places = mutableListOf<Place>()
+    val likes = LinkedHashSet<String>()
+    val interests = HashMap<String, Int>()           // temas que salen en las charlas
+    val asked = HashSet<String>()                    // preguntas de curiosidad ya hechas
+    val trail = ArrayList<DoubleArray>()             // mapa propio: puntos por los que habéis pasado
+    val chat = ArrayList<ChatMsg>()
+    val achievements = LinkedHashSet<String>()
+    val counters = HashMap<String, Int>()            // juegos, victorias, comidas, mimos…
+    val moodLog = ArrayList<Pair<Long, String>>()     // (día, cómo te sentías)
+    var streak = 0
+    var lastDay = 0L
+    var voice = false
+    var claudeKey = ""
+    var overlayOn = false
+
+    fun inc(k: String, n: Int = 1): Int { val v = (counters[k] ?: 0) + n; counters[k] = v; return v }
+    fun count(k: String) = counters[k] ?: 0
+
+    fun load() {
+        if (!file.exists()) return
+        runCatching {
+            val o = JSONObject(file.readText())
+            o.optJSONObject("look")?.let {
+                look = Look(
+                    it.optString("name", "Nubo"), it.optLong("color", 0xFFFFA6C9), it.optInt("eyes"), it.optInt("acc"),
+                    it.optInt("ears", 5), it.optInt("pattern"), it.optInt("scene"),
+                )
+            }
+            xp = o.optInt("xp")
+            energy = o.optDouble("energy", 80.0).toFloat()
+            happiness = o.optDouble("happy", 70.0).toFloat()
+            lastSeen = o.optLong("lastSeen", lastSeen)
+            userName = o.optString("user").ifBlank { null }
+            o.optJSONObject("facts")?.let { f ->
+                f.keys().forEach { k ->
+                    val a = f.getJSONArray(k); facts[k] = Fact(a.getString(0), a.getString(1), a.optInt(2))
+                }
+            }
+            o.optJSONObject("objects")?.let { f -> f.keys().forEach { k -> objects[k] = f.getString(k) } }
+            o.optJSONArray("places")?.let { a ->
+                for (i in 0 until a.length()) a.getJSONArray(i).let {
+                    places += Place(it.getString(0), it.getDouble(1), it.getDouble(2), it.getLong(3))
+                }
+            }
+            o.optJSONArray("likes")?.let { a -> for (i in 0 until a.length()) likes += a.getString(i) }
+            o.optJSONObject("interests")?.let { f -> f.keys().forEach { k -> interests[k] = f.getInt(k) } }
+            o.optJSONArray("asked")?.let { a -> for (i in 0 until a.length()) asked += a.getString(i) }
+            o.optJSONArray("trail")?.let { a ->
+                for (i in 0 until a.length() step 2) trail += doubleArrayOf(a.getDouble(i), a.getDouble(i + 1))
+            }
+            o.optJSONArray("ach")?.let { a -> for (i in 0 until a.length()) achievements += a.getString(i) }
+            o.optJSONObject("counters")?.let { f -> f.keys().forEach { k -> counters[k] = f.getInt(k) } }
+            o.optJSONArray("moods")?.let { a ->
+                for (i in 0 until a.length()) a.getJSONArray(i).let { moodLog += it.getLong(0) to it.getString(1) }
+            }
+            streak = o.optInt("streak"); lastDay = o.optLong("lastDay"); voice = o.optBoolean("voice")
+            claudeKey = o.optString("ck", ""); overlayOn = o.optBoolean("overlay")
+            o.optJSONArray("chat")?.let { a ->
+                for (i in 0 until a.length()) a.getJSONArray(i).let { chat += ChatMsg(it.getBoolean(0), it.getString(1), it.getLong(2)) }
+            }
+        }
+    }
+
+    /** Serializa en el hilo actual (rápido); escribir el texto devuelto con [write]. */
+    fun snapshot(): String {
+        val o = JSONObject()
+        o.put("look", JSONObject().put("name", look.name).put("color", look.color).put("eyes", look.eyes).put("acc", look.accessory)
+            .put("ears", look.ears).put("pattern", look.pattern).put("scene", look.scene))
+        o.put("xp", xp).put("energy", energy.toDouble()).put("happy", happiness.toDouble())
+        o.put("lastSeen", System.currentTimeMillis()).put("user", userName ?: "")
+        o.put("facts", JSONObject().apply { facts.forEach { (k, f) -> put(k, JSONArray().put(f.topic).put(f.pred).put(f.kind)) } })
+        o.put("objects", JSONObject().apply { objects.forEach { (k, v) -> put(k, v) } })
+        o.put("places", JSONArray().apply { places.forEach { put(JSONArray().put(it.name).put(it.lat).put(it.lon).put(it.time)) } })
+        o.put("likes", JSONArray(likes.toList()))
+        o.put("interests", JSONObject().apply { interests.forEach { (k, v) -> put(k, v) } })
+        o.put("asked", JSONArray(asked.toList()))
+        o.put("trail", JSONArray().apply { trail.forEach { put(it[0]); put(it[1]) } })
+        o.put("ach", JSONArray(achievements.toList()))
+        o.put("counters", JSONObject().apply { counters.forEach { (k, v) -> put(k, v) } })
+        o.put("moods", JSONArray().apply { moodLog.takeLast(200).forEach { put(JSONArray().put(it.first).put(it.second)) } })
+        o.put("streak", streak).put("lastDay", lastDay).put("voice", voice)
+        o.put("ck", claudeKey).put("overlay", overlayOn)
+        o.put("chat", JSONArray().apply { chat.takeLast(80).forEach { put(JSONArray().put(it.fromPet).put(it.text).put(it.time)) } })
+        return o.toString()
+    }
+
+    fun write(json: String) {
+        val tmp = File(file.path + ".tmp")
+        tmp.writeText(json)
+        if (!tmp.renameTo(file)) { file.writeText(json); tmp.delete() }
+    }
+
+    fun wipe() {
+        facts.clear(); objects.clear(); places.clear(); likes.clear(); interests.clear()
+        asked.clear(); trail.clear(); chat.clear(); achievements.clear(); counters.clear(); moodLog.clear(); streak = 0; xp = 0; userName = null; look = Look()
+        energy = 80f; happiness = 70f
+    }
+}

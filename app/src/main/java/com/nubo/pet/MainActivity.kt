@@ -1,0 +1,126 @@
+package com.nubo.pet
+
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.nubo.pet.ui.HomeScreen
+import com.nubo.pet.ui.MapScreen
+import com.nubo.pet.ui.StyleScreen
+
+class MainActivity : ComponentActivity() {
+    private val vm: PetViewModel by viewModels()
+    private val perms = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { vm.onPermissionsResult() }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val wanted = buildList {
+            add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.ACCESS_COARSE_LOCATION)
+            if (Build.VERSION.SDK_INT >= 29) add(Manifest.permission.ACTIVITY_RECOGNITION)
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+        }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (wanted.isNotEmpty()) perms.launch(wanted.toTypedArray())
+        setContent { NuboTheme { App(vm) { perms.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) } } }
+    }
+
+    override fun onStart() { super.onStart(); vm.onForeground(true) }
+    override fun onStop() { vm.onForeground(false); super.onStop() }
+}
+
+@Composable
+fun NuboTheme(content: @Composable () -> Unit) {
+    val scheme = if (isSystemInDarkTheme())
+        darkColorScheme(primary = Color(0xFFFFA6C9), secondary = Color(0xFFB9A6FF), primaryContainer = Color(0xFF5A2A45), tertiary = Color(0xFFFFD27F))
+    else lightColorScheme(primary = Color(0xFFD9468A), secondary = Color(0xFF6C63FF), primaryContainer = Color(0xFFFFD9E8), tertiary = Color(0xFFFF9F1C))
+    MaterialTheme(colorScheme = scheme, content = content)
+}
+
+@Composable
+fun App(vm: PetViewModel, askNotifications: () -> Unit) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val ctx = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    LaunchedEffect(Unit) {
+        vm.events.collect { e ->
+            when (e) {
+                is UiEvent.OpenTab -> if (e.index >= 0) tab = e.index
+                is UiEvent.OpenUri -> openUri(ctx, e)
+                is UiEvent.Timer -> if (!Tools.timer(ctx, e.seconds, e.label)) toast(ctx, "No encuentro la app de reloj ⏱️")
+                is UiEvent.Alarm -> if (!Tools.alarm(ctx, e.hour, e.minute, e.label)) toast(ctx, "No encuentro la app de reloj ⏰")
+                is UiEvent.Haptic -> haptic.performHapticFeedback(if (e.strong) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove)
+                is UiEvent.Speak -> {}
+                UiEvent.AskNotifications -> if (Build.VERSION.SDK_INT >= 33 &&
+                    ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) askNotifications()
+            }
+        }
+    }
+    LaunchedEffect(tab) { vm.onMapVisible(tab == 1) }
+
+    Scaffold(bottomBar = {
+        NavigationBar {
+            listOf("🦎" to vm.look.name, "🗺️" to "Mapa", "🎨" to "Estilo").forEachIndexed { i, (icon, label) ->
+                NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Text(icon) }, label = { Text(label) })
+            }
+        }
+    }) { pad ->
+        Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).imePadding()) {
+            when (tab) {
+                0 -> HomeScreen(vm)
+                1 -> MapScreen(vm)
+                else -> StyleScreen(vm)
+            }
+        }
+    }
+}
+
+private fun toast(ctx: Context, s: String) = Toast.makeText(ctx, s, Toast.LENGTH_LONG).show()
+
+private fun openUri(ctx: Context, e: UiEvent.OpenUri) {
+    if (e.pkg == PetViewModel.OVERLAY_SETTINGS) {
+        toast(ctx, "Activa «Mostrar sobre otras apps» para Nubo y vuelve 🦎")
+        runCatching { ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse(e.uri))) }
+        return
+    }
+    val i = Intent(Intent.ACTION_VIEW, Uri.parse(e.uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        ctx.startActivity(if (e.pkg != null) Intent(i).setPackage(e.pkg) else i)
+    } catch (_: ActivityNotFoundException) {
+        try { ctx.startActivity(i) } catch (_: ActivityNotFoundException) { toast(ctx, "No encuentro Google Maps en este móvil 😢") }
+    }
+}
