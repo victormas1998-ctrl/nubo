@@ -36,8 +36,14 @@ jobs:
       - name: Compilar
         if: github.event_name != 'schedule'
         run: chmod +x gradlew && NUBO_KEYSTORE=$HOME/nubo-firma/nubo.jks ./gradlew assembleDebug --stacktrace
+      - name: Poner nombre con versión al APK
+        if: github.event_name != 'schedule'
+        run: |
+          V=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          cp app/build/outputs/apk/debug/app-debug.apk "Nubo-v$V.apk"
+          echo "APK=Nubo-v$V.apk" >> $GITHUB_ENV
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'schedule'
         with:
           name: Nubo-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.APK }}
