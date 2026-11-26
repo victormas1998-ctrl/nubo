@@ -44,6 +44,9 @@ class Memory(private val file: File) {
     /** Lo que habéis visto o escuchado juntos (título, app, cuándo, ¿es vídeo?). Solo en el móvil. */
     val watched = ArrayList<Triple<String, String, Long>>()
     var reactVideos = true
+    var explorer = false
+    val explorerApps = LinkedHashSet<String>()
+    var explorerMin = 20
     var voicePreset = 0
     var voiceName = ""           // pasear libremente por su escenario
 
@@ -98,6 +101,8 @@ class Memory(private val file: File) {
             sleepUntil = o.optLong("sleepUntil"); lastWake = o.optLong("lastWake"); voiceName = o.optString("vn", ""); wander = if (o.has("wander")) o.optBoolean("wander") else true
             o.optJSONArray("watched")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { watched += Triple(it.getString(0), it.getString(1), it.getLong(2)) } }
             if (o.has("reactVideos")) reactVideos = o.optBoolean("reactVideos")
+            explorer = o.optBoolean("explorer"); if (o.has("explorerMin")) explorerMin = o.optInt("explorerMin")
+            o.optJSONArray("explorerApps")?.let { a -> for (i in 0 until a.length()) explorerApps += a.getString(i) }
             o.optJSONArray("chat")?.let { a ->
                 for (i in 0 until a.length()) a.getJSONArray(i).let { chat += ChatMsg(it.getBoolean(0), it.getString(1), it.getLong(2)) }
             }
@@ -128,6 +133,7 @@ class Memory(private val file: File) {
         o.put("vp", voicePreset).put("vn", voiceName)
         o.put("watched", JSONArray().apply { watched.takeLast(40).forEach { put(JSONArray().put(it.first).put(it.second).put(it.third)) } })
         o.put("reactVideos", reactVideos)
+        o.put("explorer", explorer).put("explorerMin", explorerMin).put("explorerApps", JSONArray(explorerApps.toList()))
         o.put("bed", bedMin).put("wake", wakeMin).put("useAlarms", useAlarms).put("sleepOn", sleepOn)
         o.put("sleepUntil", sleepUntil).put("lastWake", lastWake)
         o.put("chat", JSONArray().apply { chat.takeLast(80).forEach { put(JSONArray().put(it.fromPet).put(it.text).put(it.time)) } })

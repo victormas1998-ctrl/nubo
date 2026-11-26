@@ -62,6 +62,10 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import kotlin.math.abs
+import kotlin.math.sin
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.withFrameNanos
+import com.nubo.pet.Mood
 import androidx.compose.foundation.Canvas
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.RepeatMode
@@ -179,12 +183,72 @@ private fun WanderingNubo(vm: PetViewModel, modifier: Modifier) {
         enter.animateTo(-0.12f, tween(260))
         enter.animateTo(0f, spring(0.35f, 260f))
     }
+    // juguetes para jugar solo: 1 = pelota, 2 = mariposa
+    var toy by remember { mutableIntStateOf(0) }
+    var bx by remember { mutableFloatStateOf(0f) }   // posición horizontal (mismas unidades que x)
+    var ballY by remember { mutableFloatStateOf(0f) }   // altura sobre el suelo, en radios de Nubo
+    var flap by remember { mutableFloatStateOf(0f) }
+    var playMood by remember { mutableStateOf<Mood?>(null) }
+
+    suspend fun playBall() {
+        toy = 1; playMood = Mood.EXCITED
+        val side = if (x.value > 0f) -1f else 1f
+        bx = side * 0.7f; ballY = 4f
+        var vx = 0f; var vy = 0f
+        repeat(Random.nextInt(3, 6)) { kick ->
+            // simula hasta que la pelota se para, mientras Nubo la persigue
+            var last = 0L
+            while (true) {
+                val dt = withFrameNanos { t -> val d = if (last == 0L) 0.016f else ((t - last) / 1e9f).coerceAtMost(0.05f); last = t; d }
+                vy -= 14f * dt; ballY += vy * dt; bx += vx * dt
+                if (ballY < 0f) { ballY = 0f; vy = if (vy < -1.5f) -vy * 0.55f else 0f; vx *= 0.82f }
+                if (bx > 0.9f || bx < -0.9f) { bx = bx.coerceIn(-0.9f, 0.9f); vx = -vx * 0.7f }
+                if (ballY == 0f) vx *= (1f - 1.2f * dt)
+                val target = bx - (if (bx > x.value) 0.14f else -0.14f)
+                facingRight = bx > x.value
+                walking = abs(target - x.value) > 0.02f
+                x.snapTo(x.value + (target - x.value) * (3.2f * dt).coerceAtMost(1f))
+                if (ballY == 0f && abs(vx) < 0.06f && vy == 0f && abs(target - x.value) < 0.04f) break
+            }
+            walking = false
+            if (kick < 4) { // ¡patada!
+                delay(250)
+                vx = (if (bx > x.value) 1f else -1f) * (0.7f + Random.nextFloat() * 0.6f)
+                vy = 4.5f + Random.nextFloat() * 2.5f
+            }
+        }
+        delay(600); toy = 0; playMood = null
+    }
+
+    suspend fun chaseButterfly() {
+        toy = 2; playMood = Mood.CURIOUS
+        var t = 0f; var last = 0L
+        val dur = 9f + Random.nextFloat() * 5f
+        while (t < dur) {
+            val dt = withFrameNanos { n -> val d = if (last == 0L) 0.016f else ((n - last) / 1e9f).coerceAtMost(0.05f); last = n; d }
+            t += dt
+            flap = abs(sin(t * 22f))
+            bx = sin(t * 0.55f + 1f) * 0.75f
+            ballY = 2.1f + sin(t * 2.3f) * 0.45f + (if (t > dur - 1.5f) (t - (dur - 1.5f)) * 3f else 0f)
+            val target = bx
+            facingRight = target > x.value
+            walking = abs(target - x.value) > 0.03f
+            x.snapTo(x.value + (target - x.value) * (1.6f * dt).coerceAtMost(1f))
+            if (t > 3f && t < 3.1f) playMood = Mood.EXCITED
+        }
+        walking = false; toy = 0; playMood = null
+    }
+
     LaunchedEffect(vm.wander) {
         delay(1800)
         if (!vm.wander) { walking = false; x.animateTo(0f, tween(600)); return@LaunchedEffect }
         while (true) {
             delay(Random.nextLong(2500, 6500))
-            if (vm.thinking || vm.sleeping || vm.typing) continue
+            if (vm.thinking || vm.sleeping || vm.nightSleep || vm.typing) continue
+            // de vez en cuando juega solo
+            val r = Random.nextFloat()
+            if (r < 0.14f) { playBall(); continue }
+            if (r < 0.24f) { chaseButterfly(); continue }
             val target = Random.nextFloat() * 1.5f - 0.75f
             if (abs(target - x.value) < 0.15f) continue
             facingRight = target > x.value
@@ -213,6 +277,12 @@ private fun WanderingNubo(vm: PetViewModel, modifier: Modifier) {
     }
     Box(modifier) {
         Canvas(Modifier.fillMaxSize()) {
+            val stg = when { vm.level >= 6 -> 1f; vm.level >= 3 -> 0.9f; else -> 0.8f }
+            val rr = size.minDimension * 0.30f * stg
+            val gy = center.y + rr * 1.02f
+            val px = center.x + bx * size.width * 0.3f
+            if (toy == 1) drawToyBall(px, gy, rr, ballY, bx)
+            if (toy == 2) drawButterfly(px, gy - ballY * rr, rr, flap)
             if (portal.value > 0f) {
                 val stage = when { vm.level >= 6 -> 1f; vm.level >= 3 -> 0.9f; else -> 0.8f }
                 val r = size.minDimension * 0.30f * stage
@@ -220,7 +290,7 @@ private fun WanderingNubo(vm: PetViewModel, modifier: Modifier) {
             }
         }
         Creature(
-            look = vm.look, mood = vm.mood, level = vm.level, walking = walking, gadget = gadget,
+            look = vm.look, mood = playMood ?: vm.mood, level = vm.level, walking = walking, gadget = gadget,
             // la cola se dibuja a la derecha: sin voltear, Nubo mira a la izquierda
             modifier = Modifier.fillMaxSize().onSizeChanged { widthPx = it.width.toFloat(); heightPx = it.height.toFloat() }.graphicsLayer {
                 translationX = x.value * widthPx * 0.3f

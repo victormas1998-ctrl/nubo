@@ -126,6 +126,7 @@ fun StyleScreen(vm: PetViewModel) {
 
         SleepCard(vm)
         VideoCard(vm)
+        ExplorerCard(vm)
 
         // ---- jugar en la pantalla
         SettingCard("🚪 Salir a la pantalla al minimizar", vm.autoOverlay, { vm.changeAutoOverlay(it) },
@@ -294,6 +295,54 @@ private fun BrainCard(vm: PetViewModel, onImport: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ExplorerCard(vm: PetViewModel) {
+    var picking by remember { mutableStateOf(false) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("🧭 Modo explorador", fontWeight = FontWeight.Bold)
+                    Text("Mientras pasea por tu pantalla, de vez en cuando abre por su cuenta una de las apps que elijas y la comenta",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = vm.explorer, onCheckedChange = { vm.changeExplorer(it) })
+            }
+            if (vm.explorer) {
+                OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (vm.explorerApps.isEmpty()) "Elegir apps ▾" else "${vm.explorerApps.size} apps elegidas ▾")
+                }
+                Text("Como mucho, una vez cada…", style = MaterialTheme.typography.labelLarge)
+                Segmented(listOf("10 min", "20 min", "45 min"), when (vm.explorerMin) { 10 -> 0; 45 -> 2; else -> 1 }) { vm.changeExplorerMin(listOf(10, 20, 45)[it]) }
+                if (!vm.usageAccess) {
+                    Text("Para no interrumpirte, SOLO abre apps cuando estás en la pantalla de inicio. Para saberlo necesita el permiso «Acceso a uso».",
+                        style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = vm::openUsageAccess) { Text("Dar permiso") }
+                } else Text("✅ Solo curiosea cuando estás en la pantalla de inicio", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+    if (picking) {
+        val apps = remember { vm.launcherApps() }
+        AlertDialog(
+            onDismissRequest = { picking = false },
+            title = { Text("¿Dónde puede curiosear?") },
+            text = {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.height(380.dp)) {
+                    items(apps.size) { i ->
+                        val a = apps[i]
+                        Row(Modifier.fillMaxWidth().clickable { vm.toggleExplorerApp(a.pkg) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.Checkbox(checked = a.pkg in vm.explorerApps, onCheckedChange = { vm.toggleExplorerApp(a.pkg) })
+                            Text(a.label)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { picking = false }) { Text("Listo") } },
+        )
     }
 }
 

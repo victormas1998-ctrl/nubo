@@ -139,6 +139,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         else updateSleep(announce = false)
         brain.askClaude = { q, c -> claude.ask(q, c, look.name) }
         OverlayService.prefs(app).edit().putBoolean("reactVideos", mem.reactVideos).apply()
+        syncExplorer()
         tracker.onUpdate = ::onLocation
         viewModelScope.launch { if (llm.modelFile.exists()) { llmBusy = true; llmReady = llm.load(); llmBusy = false } }
         if (llm.downloadId >= 0) watchDownload()
@@ -362,6 +363,23 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     val voiceReady get() = voice?.ready == true
 
     var reactVideos by mutableStateOf(mem.reactVideos); private set
+    // ---- modo explorador
+    var explorer by mutableStateOf(mem.explorer); private set
+    var explorerMin by mutableIntStateOf(mem.explorerMin); private set
+    val explorerApps = mutableStateListOf<String>().apply { addAll(mem.explorerApps) }
+    val usageAccess get() = Explorer.hasUsageAccess(getApplication())
+    fun launcherApps() = Explorer.launcherApps(getApplication())
+    private fun syncExplorer() {
+        OverlayService.prefs(getApplication()).edit().putBoolean("explorer", explorer).putInt("explorerMin", explorerMin)
+            .putString("explorerApps", explorerApps.joinToString(",")).apply()
+    }
+    fun changeExplorer(v: Boolean) { explorer = v; mem.explorer = v; syncExplorer(); save() }
+    fun changeExplorerMin(v: Int) { explorerMin = v; mem.explorerMin = v; syncExplorer(); save() }
+    fun toggleExplorerApp(pkg: String) {
+        if (pkg in explorerApps) explorerApps.remove(pkg) else explorerApps.add(pkg)
+        mem.explorerApps.clear(); mem.explorerApps.addAll(explorerApps); syncExplorer(); save()
+    }
+    fun openUsageAccess() { internalNavigation(); events.tryEmit(UiEvent.OpenUri("", USAGE_ACCESS)) }
     val mediaAccess get() = MediaWatcher.hasAccess(getApplication())
     fun changeReactVideos(v: Boolean) {
         reactVideos = v; mem.reactVideos = v
@@ -761,6 +779,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         const val MAPS_PKG = "com.google.android.apps.maps"
         const val OVERLAY_SETTINGS = "overlay-settings"
         const val NOTIF_ACCESS = "notif-access"
+        const val USAGE_ACCESS = "usage-access"
 
         fun loadKnowledge(app: Application): List<KnowEntry> = runCatching {
             val a = JSONArray(app.assets.open("conocimiento.json").bufferedReader().readText())

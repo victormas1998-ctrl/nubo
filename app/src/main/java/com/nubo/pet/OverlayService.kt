@@ -50,6 +50,7 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.nubo.pet.ui.Creature
+import com.nubo.pet.ui.drawToyBall
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -234,9 +235,14 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                 continue
             }
             if (snackView == null && now > nextSnack) { spawnSnack(); nextSnack = now + Random.nextLong(25_000, 60_000); continue }
-            when (Random.nextInt(10)) {
+            // modo explorador: abre una de las apps que elegiste (solo si estás en la pantalla de inicio)
+            if (tryExplore(now)) continue
+            when (Random.nextInt(14)) {
                 in 0..3 -> walkTo(Random.nextInt(0, screenW - petW))
                 4, 5 -> climbTour()
+                10 -> zoomies()
+                11 -> screenBall()
+                12 -> cornerPeel(appear = false)
                 6 -> say(randomLine(), Mood.HAPPY)
                 7 -> if (look.portalGun) portalJump() else say(randomLine(), Mood.HAPPY)
                 8 -> { mood = Mood.SLEEPY; delay(4000); mood = Mood.HAPPY }
@@ -302,6 +308,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     private fun entrance() {
         busy?.cancel()
         busy = scope.launch {
+            if (Random.nextInt(5) == 4) { cornerPeelInline(); appearScale = 1f; return@launch }
             when (Random.nextInt(4)) {
                 0 -> { // trepa desde el borde de abajo: se asoma, mira y salta
                     petParams.x = Random.nextInt(dp(10), screenW - petW - dp(10)); petParams.y = screenH; update()
@@ -348,6 +355,143 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         val v = compose { RippleFx(cx.toFloat(), cy.toFloat()) }
         wm.addView(v, p)
         scope.launch { delay(1600); runCatching { wm.removeView(v) } }
+    }
+
+    // ------------------------------------------------------------ jugar solo por la pantalla
+    /** ¡Ataque de energía! Corre de lado a lado a toda velocidad. */
+    private fun zoomies() {
+        busy?.cancel()
+        busy = scope.launch {
+            rotationDeg = 0f; say(listOf("¡¡ZOOMIES!! 💨", "¡No puedo parar! 🌀", "¡Correeeer! 🏃").random(), Mood.EXCITED)
+            repeat(Random.nextInt(3, 6)) { k ->
+                val tx = if (k % 2 == 0) screenW - petW else 0
+                facingRight = tx > petParams.x; walking = true
+                moveTo(tx, groundY, 320)
+            }
+            walking = false; say("Uff… 😮‍💨 ¡qué carrera!", Mood.DIZZY)
+        }
+    }
+
+    /** Saca una pelota que rebota por TODA la pantalla y va a por ella. */
+    private fun screenBall() {
+        busy?.cancel()
+        busy = scope.launch {
+            rotationDeg = 0f
+            val size = dp(56)
+            val bp = params(size, size).apply { x = Random.nextInt(0, screenW - size); y = -size }
+            val ballView = compose { Canvas(Modifier.fillMaxSize()) { drawToyBall(this.size.width / 2f, this.size.height, this.size.minDimension * 1.6f, 0f, bp.x / 300f) } }
+            runCatching { wm.addView(ballView, bp) }
+            say("¡Pelota! ⚽", Mood.EXCITED)
+            val floor = groundY + dp(154) - size   // a la altura de los pies de Nubo
+            var bx = bp.x.toFloat(); var by = bp.y.toFloat(); var vx = (Random.nextFloat() - 0.5f) * dp(300); var vy = 0f
+            var kicks = 0; var last = android.os.SystemClock.uptimeMillis()
+            while (kicks < 5) {
+                delay(16)
+                val now = android.os.SystemClock.uptimeMillis(); val dt = ((now - last) / 1000f).coerceAtMost(0.05f); last = now
+                vy += dp(2400) * dt; bx += vx * dt; by += vy * dt
+                if (by > floor) { by = floor.toFloat(); vy = if (vy > dp(250)) -vy * 0.6f else 0f; vx *= 0.85f }
+                if (bx < 0 || bx > screenW - size) { bx = bx.coerceIn(0f, (screenW - size).toFloat()); vx = -vx * 0.8f }
+                if (by >= floor) vx *= (1f - 1.5f * dt)
+                bp.x = bx.toInt(); bp.y = by.toInt(); runCatching { wm.updateViewLayout(ballView, bp) }
+                // Nubo la persigue por el suelo
+                val target = (bx + size / 2 - petW / 2).toInt().coerceIn(0, screenW - petW)
+                val diff = target - petParams.x
+                facingRight = diff > 0; walking = kotlin.math.abs(diff) > dp(6)
+                petParams.x += (diff * (4f * dt)).toInt().let { if (it == 0 && kotlin.math.abs(diff) > 2) diff.sign() * 2 else it }
+                petParams.y = groundY; update()
+                if (by >= floor && kotlin.math.abs(vx) < dp(20) && vy == 0f && kotlin.math.abs(diff) < dp(20)) {
+                    walking = false; delay(200); kicks++
+                    vx = (if (Random.nextBoolean()) 1 else -1) * (dp(250) + Random.nextInt(dp(300))).toFloat(); vy = -(dp(900) + Random.nextInt(dp(600))).toFloat()
+                    if (kicks == 3) say(listOf("¡Golazo! ⚽", "¡Toma ya!", "¡Mira qué chut!").random(), Mood.EXCITED)
+                }
+            }
+            walking = false
+            runCatching { wm.removeView(ballView) }
+            say("¡Qué divertido! 😄", Mood.HAPPY)
+        }
+    }
+    private fun Int.sign() = if (this > 0) 1 else -1
+
+    // ------------------------------------------------------------ «mover» la pantalla
+    /** Dobla una esquina de la pantalla como una página: detrás hay agua, y Nubo sale (o se mete) por ahí. */
+    private fun cornerPeel(appear: Boolean) {
+        busy?.cancel(); busy = scope.launch { cornerPeelInline() }
+    }
+
+    private suspend fun cornerPeelInline() {
+        rotationDeg = 0f
+        val right = Random.nextBoolean()
+        var curl by mutableFloatStateOf(0f)
+        val v = compose { PeelFx(right) { curl } }
+        val p = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.TOP or Gravity.START }
+        runCatching { wm.addView(v, p) }
+        // Nubo encima de la esquina doblada
+        runCatching { petView?.let { wm.removeView(it); wm.addView(it, petParams) } }
+        appearScale = 0f
+        petParams.x = if (right) screenW - petW - dp(10) else dp(10); petParams.y = groundY; update()
+        say(listOf("¡Eh! ¡Detrás de tu pantalla hay agua! 🫧", "*levanta la esquina de la pantalla* 👀").random(), Mood.CURIOUS)
+        tween(650, easeOut) { curl = it }
+        tween(500, overshoot) { appearScale = it.coerceAtLeast(0f) }
+        delay(500)
+        walking = true; facingRight = !right
+        moveTo(if (right) screenW - petW - dp(140) else dp(140), groundY, 110)
+        walking = false
+        say("¡Ya estoy fuera! Cierro, que entra frío 🥶", Mood.HAPPY)
+        tween(450, easeOut) { curl = 1 - it }
+        runCatching { wm.removeView(v) }
+        appearScale = 1f
+    }
+
+    /** Dibujo de la esquina doblada: el «papel» de la pantalla se levanta y deja ver agua con burbujas. */
+    @androidx.compose.runtime.Composable
+    private fun PeelFx(right: Boolean, curl: () -> Float) {
+        Canvas(Modifier.fillMaxSize()) {
+            val c = curl(); if (c <= 0f) return@Canvas
+            val W = size.width; val H = size.height - dp(40).toFloat()
+            val d = kotlin.math.min(W, H) * 0.42f * c
+            val cx = if (right) W else 0f
+            val ax = if (right) W - d else d // punto en el borde inferior
+            val corner = Offset(cx, H); val a = Offset(ax, H); val b = Offset(cx, H - d); val fold = Offset(ax, H - d)
+            val hole = androidx.compose.ui.graphics.Path().apply { moveTo(corner.x, corner.y); lineTo(a.x, a.y); lineTo(b.x, b.y); close() }
+            drawPath(hole, androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0xFF3FA9F5), Color(0xFF145A8C), Color(0xFF07233D)), corner, d))
+            for (i in 0 until 6) drawCircle(Color.White.copy(alpha = 0.5f), d * 0.025f + i % 3, Offset(corner.x + (if (right) -1 else 1) * d * (0.15f + i * 0.09f), corner.y - d * (0.12f + (i * 37 % 5) * 0.05f)))
+            // sombra del pliegue
+            drawLine(Color.Black.copy(alpha = 0.35f), a, b, d * 0.06f)
+            val flap = androidx.compose.ui.graphics.Path().apply { moveTo(a.x, a.y); lineTo(b.x, b.y); lineTo(fold.x, fold.y); close() }
+            drawPath(flap, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFF7F7FA), Color(0xFFD5D8E2), Color(0xFF9EA3B3)),
+                Offset((a.x + b.x) / 2, (a.y + b.y) / 2), fold))
+            drawPath(flap, Color.White.copy(alpha = 0.6f), style = androidx.compose.ui.graphics.drawscope.Stroke(2f))
+        }
+    }
+
+    // ------------------------------------------------------------ modo explorador
+    private var lastExplore = 0L
+    private fun tryExplore(now: Long): Boolean {
+        val pr = prefs(this)
+        if (!pr.getBoolean("explorer", false)) return false
+        val apps = pr.getString("explorerApps", "")!!.split(",").filter { it.isNotBlank() }
+        if (apps.isEmpty() || now - lastExplore < pr.getInt("explorerMin", 20) * 60_000L || watching != null) return false
+        if (Explorer.onHomeScreen(this) != true) return false   // solo si estás en la pantalla de inicio
+        if (Random.nextFloat() > 0.35f) return false
+        lastExplore = now
+        val pkg = apps.random(); val label = Explorer.label(this, pkg)
+        busy?.cancel()
+        busy = scope.launch {
+            rotationDeg = 0f
+            say("👀 ¿Qué habrá en $label? ¡Voy a curiosear!", Mood.CURIOUS)
+            walking = true; facingRight = true; moveTo(screenW - petW, groundY, 140); walking = false
+            delay(400)
+            if (Explorer.open(this@OverlayService, pkg)) {
+                delay(1500)
+                say(Explorer.comment(pkg, label), Mood.EXCITED)
+                pr.edit().putInt("xp", pr.getInt("xp", 0) + 2).putInt("explored", pr.getInt("explored", 0) + 1).apply()
+            } else say("Mmm, no he podido entrar en $label 😅", Mood.SAD)
+        }
+        return true
     }
 
     /** Lanzaportales: dispara al suelo, se mete en el portal y sale por otro en otra parte de la pantalla. */

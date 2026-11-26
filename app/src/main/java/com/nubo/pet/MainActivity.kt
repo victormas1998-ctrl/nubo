@@ -149,6 +149,11 @@ fun App(vm: PetViewModel, askNotifications: () -> Unit) {
 private fun toast(ctx: Context, s: String) = Toast.makeText(ctx, s, Toast.LENGTH_LONG).show()
 
 private fun openUri(ctx: Context, e: UiEvent.OpenUri) {
+    if (e.pkg == PetViewModel.USAGE_ACCESS) {
+        toast(ctx, "Busca «Nubo» y actívalo: así sabe cuándo estás en la pantalla de inicio 🧭")
+        runCatching { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        return
+    }
     if (e.pkg == PetViewModel.NOTIF_ACCESS) {
         toast(ctx, "Busca «Nubo» y actívalo para que vea contigo tus vídeos 🍿")
         runCatching { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
