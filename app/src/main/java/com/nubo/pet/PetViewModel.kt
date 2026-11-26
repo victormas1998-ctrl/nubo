@@ -309,14 +309,14 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         checkAchievements(); save()
     }
 
-    fun setAutoOverlay(on: Boolean) {
+    fun changeAutoOverlay(on: Boolean) {
         val ctx = getApplication<Application>()
         if (on && !Settings.canDrawOverlays(ctx)) { skipLeave = true; events.tryEmit(UiEvent.OpenUri("package:${ctx.packageName}", OVERLAY_SETTINGS)); return }
         autoOverlay = on; mem.autoOverlay = on; save()
     }
-    fun setChatty(v: Int) { chatty = v; mem.chatty = v; save() }
-    fun setTheme(v: Int) { theme = v; mem.theme = v; save() }
-    fun setWander(v: Boolean) { wander = v; mem.wander = v; save() }
+    fun changeChatty(v: Int) { chatty = v; mem.chatty = v; save() }
+    fun changeTheme(v: Int) { theme = v; mem.theme = v; save() }
+    fun changeWander(v: Boolean) { wander = v; mem.wander = v; save() }
 
     /** Al minimizar la app: Nubo sale a pasear por la pantalla (si está activado y hay permiso). */
     /** Llamar antes de abrir una pantalla propia (micrófono, selector de archivos, ajustes): no es «salir». */

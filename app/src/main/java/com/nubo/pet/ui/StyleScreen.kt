@@ -100,21 +100,21 @@ fun StyleScreen(vm: PetViewModel) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("¿Cuánto habla por su cuenta?", fontWeight = FontWeight.Bold)
-                Segmented(listOf("🤫 Poco", "🙂 Normal", "🗣️ Mucho"), vm.chatty) { vm.setChatty(it) }
+                Segmented(listOf("🤫 Poco", "🙂 Normal", "🗣️ Mucho"), vm.chatty) { vm.changeChatty(it) }
                 Text("Tema de la app", fontWeight = FontWeight.Bold)
-                Segmented(listOf("📱 Auto", "☀️ Claro", "🌙 Oscuro"), vm.theme) { vm.setTheme(it) }
+                Segmented(listOf("📱 Auto", "☀️ Claro", "🌙 Oscuro"), vm.theme) { vm.changeTheme(it) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Pasear libremente", fontWeight = FontWeight.Bold)
                         Text("Camina solo por su escenario", style = MaterialTheme.typography.bodySmall)
                     }
-                    Switch(checked = vm.wander, onCheckedChange = { vm.setWander(it) })
+                    Switch(checked = vm.wander, onCheckedChange = { vm.changeWander(it) })
                 }
             }
         }
 
         // ---- jugar en la pantalla
-        SettingCard("🚪 Salir a la pantalla al minimizar", vm.autoOverlay, { vm.setAutoOverlay(it) },
+        SettingCard("🚪 Salir a la pantalla al minimizar", vm.autoOverlay, { vm.changeAutoOverlay(it) },
             "Cuando sales de la app (botón de inicio), ${look.name} sale a pasear por encima de lo que estés usando. Al volver, regresa a casa solo.")
         SettingCard("🐾 Paseo por tu pantalla (siempre)", vm.overlayOn, { vm.setOverlay(it) },
             "${look.name} sale de la app y pasea por encima de lo que estés usando. Arrástralo, suéltalo para que caiga, tócalo… " +
