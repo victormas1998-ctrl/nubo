@@ -12,8 +12,9 @@ android {
         applicationId = "com.nubo.pet"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        // cada compilación de GitHub sube el número de versión: así Android acepta la actualización
+        versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
+        versionName = "1.4"
         // solo arquitecturas de móviles reales: APK mucho más ligero
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
@@ -24,7 +25,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug") // cámbialo por tu firma para publicar
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
     compileOptions {

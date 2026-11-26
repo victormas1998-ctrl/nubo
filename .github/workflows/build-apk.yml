@@ -1,9 +1,15 @@
-# Compila el APK en la nube de GitHub cada vez que subes cambios (gratis en repos públicos y privados con minutos incluidos).
-# El APK aparece en la pestaña «Actions» → la última ejecución → «Artifacts» → Nubo-apk.
+# Compila el APK en la nube de GitHub cada vez que subes cambios.
+# El APK aparece en «Actions» → la última ejecución → «Artifacts» → Nubo-apk.
+#
+# FIRMA: Android solo deja actualizar una app si todas las versiones llevan la MISMA firma.
+# La clave se guarda en la caché privada de GitHub Actions (no se publica en el repositorio)
+# y se reutiliza en cada compilación. Una tarea semanal la mantiene viva para que no caduque.
 name: Compilar APK de Nubo
 on:
   push:
   workflow_dispatch:
+  schedule:
+    - cron: "17 4 */4 * *"   # cada 4 días: solo refresca la caché de la firma
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -11,9 +17,25 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
+      - name: Recuperar la clave de firma
+        id: key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: nubo-firma-v1
+      - name: Crear la clave de firma (solo la primera vez)
+        if: steps.key.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.android
+          keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 36500 -dname "CN=Android Debug,O=Android,C=US"
       - uses: gradle/actions/setup-gradle@v4
-      - run: chmod +x gradlew && ./gradlew assembleDebug --stacktrace
+        if: github.event_name != 'schedule'
+      - name: Compilar
+        if: github.event_name != 'schedule'
+        run: chmod +x gradlew && ./gradlew assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'schedule'
         with:
           name: Nubo-apk
           path: app/build/outputs/apk/debug/app-debug.apk

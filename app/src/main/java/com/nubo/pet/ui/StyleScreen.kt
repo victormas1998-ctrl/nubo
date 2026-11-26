@@ -66,6 +66,8 @@ fun StyleScreen(vm: PetViewModel) {
     var confirmWipe by remember { mutableStateOf(false) }
     var key by remember { mutableStateOf("") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.importModel(it) } }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let { vm.exportBackup(it) } }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.importBackup(it) } }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(28.dp))) {
@@ -168,6 +170,10 @@ fun StyleScreen(vm: PetViewModel) {
                 Text("Nivel $lvl · ${vm.xp} XP · racha ${vm.streak} días\n${vm.factsCount} cosas aprendidas · ${vm.knowledgeCount} temas de serie · " +
                     "${vm.objectsCount} objetos · ${vm.places.size} sitios · ${vm.trail.size} puntos de mapa", style = MaterialTheme.typography.bodySmall)
                 Text("Todo se guarda solo en tu móvil.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { vm.internalNavigation(); exporter.launch("nubo-copia.json") }) { Text("💾 Exportar copia") }
+                    OutlinedButton(onClick = { vm.internalNavigation(); importer.launch(arrayOf("application/json", "*/*")) }) { Text("📦 Importar") }
+                }
                 TextButton(onClick = { confirmWipe = true }) { Text("Borrar memoria y empezar de cero", color = MaterialTheme.colorScheme.error) }
             }
         }

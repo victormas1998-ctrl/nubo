@@ -726,6 +726,26 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---------------- copia de seguridad ----------------
+    fun exportBackup(uri: Uri) = viewModelScope.launch {
+        saveNow()
+        val ok = withContext(Dispatchers.IO) {
+            runCatching { getApplication<Application>().contentResolver.openOutputStream(uri)?.use { it.write(mem.snapshot().toByteArray()) } != null }.getOrDefault(false)
+        }
+        say(if (ok) "💾 ¡Copia guardada! Con ella puedes recuperarme si cambias de móvil o reinstalas." else "Uy, no he podido guardar la copia 😵", if (ok) Mood.HAPPY else Mood.SAD)
+    }
+
+    fun importBackup(uri: Uri) = viewModelScope.launch {
+        val app = getApplication<Application>()
+        val text = withContext(Dispatchers.IO) { runCatching { app.contentResolver.openInputStream(uri)?.bufferedReader()?.readText() }.getOrNull() }
+        if (text == null || !text.trimStart().startsWith("{") || !text.contains("\"look\"")) { say("Ese archivo no parece una copia mía 🤔", Mood.CURIOUS); return@launch }
+        withContext(Dispatchers.IO) { File(app.filesDir, "nubo.json").writeText(text) }
+        say("📦 ¡Copia recuperada! Me reinicio un segundito…", Mood.EXCITED)
+        delay(1200)
+        app.packageManager.getLaunchIntentForPackage(app.packageName)?.let { app.startActivity(Intent.makeRestartActivityTask(it.component)) }
+        Runtime.getRuntime().exit(0)
+    }
+
     fun removeModel() { llm.remove(); llmReady = false }
 
     fun wipeMemory() {
