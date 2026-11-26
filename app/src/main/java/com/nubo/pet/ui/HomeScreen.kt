@@ -62,6 +62,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import kotlin.math.abs
+import androidx.compose.foundation.Canvas
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -191,17 +193,45 @@ private fun WanderingNubo(vm: PetViewModel, modifier: Modifier) {
             walking = false
         }
     }
-    Creature(
-        look = vm.look, mood = vm.mood, level = vm.level, walking = walking,
-        // la cola se dibuja a la derecha: sin voltear, Nubo mira a la izquierda
-        modifier = modifier.onSizeChanged { widthPx = it.width.toFloat(); heightPx = it.height.toFloat() }.graphicsLayer {
-            translationX = x.value * widthPx * 0.3f
-            translationY = enter.value * heightPx * 0.75f
-            scaleX = if (facingRight) -1f else 1f
-        },
-        tiltX = { vm.sensors.tiltX.floatValue * (if (facingRight) -1f else 1f) }, tiltY = { vm.sensors.tiltY.floatValue },
-        onTap = vm::pet, onDoubleTap = vm::jump, onLongPress = vm::hug, onStroke = vm::stroke,
-    )
+    // lanzaportales: de vez en cuando se mete en un portal y sale por otro
+    val portal = remember { Animatable(0f) }
+    val sink = remember { Animatable(1f) }
+    var gadget by remember { mutableStateOf(false) }
+    var spin by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(vm.look.portalGun) {
+        if (!vm.look.portalGun) return@LaunchedEffect
+        while (true) {
+            delay(Random.nextLong(35_000, 80_000))
+            if (vm.thinking || vm.sleeping || vm.nightSleep || vm.typing) continue
+            gadget = true; delay(700)
+            launch { while (gadget || portal.value > 0f) { spin += 9f; delay(16) } }
+            portal.animateTo(1f, tween(350)); sink.animateTo(0f, tween(380)); portal.animateTo(0f, tween(250))
+            gadget = false
+            x.snapTo(if (x.value > 0f) Random.nextFloat() * -0.7f else Random.nextFloat() * 0.7f)
+            portal.animateTo(1f, tween(300)); sink.animateTo(1f, spring(0.35f, 300f)); portal.animateTo(0f, tween(300))
+        }
+    }
+    Box(modifier) {
+        Canvas(Modifier.fillMaxSize()) {
+            if (portal.value > 0f) {
+                val stage = when { vm.level >= 6 -> 1f; vm.level >= 3 -> 0.9f; else -> 0.8f }
+                val r = size.minDimension * 0.30f * stage
+                drawPortal(center.x + x.value * size.width * 0.3f, center.y + r * 1.02f, r, portal.value, spin)
+            }
+        }
+        Creature(
+            look = vm.look, mood = vm.mood, level = vm.level, walking = walking, gadget = gadget,
+            // la cola se dibuja a la derecha: sin voltear, Nubo mira a la izquierda
+            modifier = Modifier.fillMaxSize().onSizeChanged { widthPx = it.width.toFloat(); heightPx = it.height.toFloat() }.graphicsLayer {
+                translationX = x.value * widthPx * 0.3f
+                translationY = enter.value * heightPx * 0.75f
+                scaleX = (if (facingRight) -1f else 1f) * sink.value; scaleY = sink.value
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.8f)
+            },
+            tiltX = { vm.sensors.tiltX.floatValue * (if (facingRight) -1f else 1f) }, tiltY = { vm.sensors.tiltY.floatValue },
+            onTap = vm::pet, onDoubleTap = vm::jump, onLongPress = vm::hug, onStroke = vm::stroke,
+        )
+    }
 }
 
 /** Bocadillo tipo cómic (fuera de cualquier Column/Row para usar la versión genérica de AnimatedVisibility). */

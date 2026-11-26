@@ -15,6 +15,8 @@ data class Look(
     val ears: Int = 5,              // 5 = branquias y cola de ajolote
     val pattern: Int = 0,
     val scene: Int = 0,
+    val outfit: Int = 0,          // disfraz: 0 ninguno, 1 caballero, 2 agente, 3 saltarín, 4 astronauta
+    val portalGun: Boolean = true, // usa el lanzaportales de vez en cuando
 )
 
 /** Idea de conversación: si [send] es true se envía tal cual; si no, se escribe en la caja para que la completes. */
@@ -97,6 +99,7 @@ object Unlocks {
     val eyes = listOf("Redondos" to 1, "Brillantes" to 2, "Puntitos" to 1, "Gafas" to 4, "Estrella" to 6)
     val ears = listOf("Ninguna" to 1, "Gato" to 1, "Conejo" to 2, "Osito" to 3, "Cuernitos" to 6, "Ajolote" to 1)
     val patterns = listOf("Liso" to 1, "Manchas" to 2, "Corazón" to 3, "Rayas" to 4, "Galaxia" to 8)
+    val outfits = listOf("Ninguno" to 1, "🗡️ Caballero" to 1, "🔦 Agente" to 2, "🍄 Saltarín" to 2, "🚀 Astronauta" to 3)
     val scenes = listOf("Cielo real" to 1, "Prado" to 1, "Playa" to 2, "Espacio" to 3, "Bosque" to 4, "Nieve" to 5)
     val colors = listOf(
         0xFFFFA6C9, 0xFFFFD27F, 0xFF8FB8FF, 0xFF4A4A5E,

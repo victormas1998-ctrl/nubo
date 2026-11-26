@@ -66,6 +66,7 @@ fun Creature(
     onDoubleTap: (() -> Unit)? = null,
     onLongPress: (() -> Unit)? = null,
     onStroke: (() -> Unit)? = null,
+    gadget: Boolean = false,
 ) {
     val inf = rememberInfiniteTransition(label = "nubo")
     val breath: State<Float> = inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "b")
@@ -111,7 +112,11 @@ fun Creature(
     var gestures: Modifier = Modifier
     if (onTap != null || onDoubleTap != null || onLongPress != null) gestures = gestures.pointerInput(Unit) {
         detectTapGestures(
-            onTap = { onTap?.invoke(); scope.launch { squash.snapTo(1f); squash.animateTo(0f, spring(0.3f, 300f)) } },
+            onTap = {
+                onTap?.invoke(); scope.launch { squash.snapTo(1f); squash.animateTo(0f, spring(0.3f, 300f)) }
+                // con las botas de muelles, cada toque es un salto enorme
+                if (look.outfit == 3) scope.launch { hop.animateTo(2.2f, tween(260)); hop.animateTo(0f, spring(0.25f, 160f)) }
+            },
             onDoubleTap = { onDoubleTap?.invoke(); scope.launch { hop.animateTo(1.6f, tween(180)); hop.animateTo(0f, spring(0.3f, 200f)) }; scope.launch { twirl.snapTo(0f); twirl.animateTo(360f, tween(600)) } },
             onLongPress = { onLongPress?.invoke(); scope.launch { squash.animateTo(-0.8f, tween(250)); squash.animateTo(0f, spring(0.25f, 200f)) } },
         )
@@ -130,7 +135,7 @@ fun Creature(
         if (showScene) drawScene(look.scene, LocalTime.now().hour, clock.value, center.y + r)
         withTransform({ rotate(twirl.value, center) }) {
             drawNubo3D(look, mood, level, breath.value, step.value, spin.value, walking, blink.value, squash.value, hop.value,
-                (tiltX() + lookX.value).coerceIn(-1f, 1f), (tiltY() + lookY.value).coerceIn(-1f, 1f), wave.value)
+                (tiltX() + lookX.value).coerceIn(-1f, 1f), (tiltY() + lookY.value).coerceIn(-1f, 1f), wave.value, gadget)
         }
         if (mood == Mood.SLEEPY) {
             val b = breath.value

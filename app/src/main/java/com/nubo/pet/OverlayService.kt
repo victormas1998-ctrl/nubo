@@ -96,6 +96,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     private var appearScale by mutableFloatStateOf(1f)
     private var thread by mutableFloatStateOf(0f)        // hilo de araña al bajar desde arriba
     private var portal by mutableFloatStateOf(0f)        // portal de agua bajo sus pies
+    private var gadget by mutableStateOf(false)          // lleva el lanzaportales en la mano
     private var dragging = false
     private var watching: NowPlaying? = null
     private var lastMediaKey = ""
@@ -184,7 +185,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                     }
                 }
                 Creature(
-                    look = look, mood = mood, level = level, walking = walking,
+                    look = look, mood = mood, level = level, walking = walking, gadget = gadget,
                     modifier = Modifier.size(dp2(110)).graphicsLayer {
                         rotationZ = rotationDeg
                         scaleX = (if (facingRight) -1f else 1f) * appearScale; scaleY = appearScale
@@ -236,7 +237,8 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             when (Random.nextInt(10)) {
                 in 0..3 -> walkTo(Random.nextInt(0, screenW - petW))
                 4, 5 -> climbTour()
-                6, 7 -> say(randomLine(), Mood.HAPPY)
+                6 -> say(randomLine(), Mood.HAPPY)
+                7 -> if (look.portalGun) portalJump() else say(randomLine(), Mood.HAPPY)
                 8 -> { mood = Mood.SLEEPY; delay(4000); mood = Mood.HAPPY }
                 else -> { mood = Mood.CURIOUS; say("👀", Mood.CURIOUS) }
             }
@@ -346,6 +348,30 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         val v = compose { RippleFx(cx.toFloat(), cy.toFloat()) }
         wm.addView(v, p)
         scope.launch { delay(1600); runCatching { wm.removeView(v) } }
+    }
+
+    /** Lanzaportales: dispara al suelo, se mete en el portal y sale por otro en otra parte de la pantalla. */
+    private fun portalJump() {
+        busy?.cancel()
+        busy = scope.launch {
+            rotationDeg = 0f; gadget = true
+            say(listOf("¡Pium! 🫧", "¡Lanzaportales activado! ✨", "¡Nos vemos al otro lado!").random(), Mood.EXCITED)
+            delay(700)
+            tween(350, easeOut) { portal = it }
+            tween(380) { appearScale = 1 - it }
+            tween(250) { portal = 1 - it }
+            gadget = false
+            val high = Random.nextBoolean()
+            petParams.x = Random.nextInt(dp(10), screenW - petW - dp(10))
+            petParams.y = if (high) dp(80) + Random.nextInt(0, (screenH * 0.4f).toInt()) else groundY
+            update(); delay(300)
+            tween(300, easeOut) { portal = it }
+            tween(480, overshoot) { appearScale = it.coerceAtLeast(0f) }
+            say(listOf("¡Tachán! ✨", "¡Aquí estoy! 🦎", "¡Teletransporte completado!").random(), Mood.EXCITED)
+            tween(300) { portal = 1 - it }
+            appearScale = 1f
+            if (high) fall()
+        }
     }
 
     /** Trepa por la pared, a veces cruza el techo boca abajo y se deja caer. */

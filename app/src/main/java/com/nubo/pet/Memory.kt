@@ -58,6 +58,7 @@ class Memory(private val file: File) {
                 look = Look(
                     it.optString("name", "Nubo"), it.optLong("color", 0xFFFFA6C9), it.optInt("eyes"), it.optInt("acc"),
                     it.optInt("ears", 5), it.optInt("pattern"), it.optInt("scene"),
+                    it.optInt("outfit"), if (it.has("gun")) it.optBoolean("gun") else true,
                 )
             }
             xp = o.optInt("xp")
@@ -107,7 +108,8 @@ class Memory(private val file: File) {
     fun snapshot(): String {
         val o = JSONObject()
         o.put("look", JSONObject().put("name", look.name).put("color", look.color).put("eyes", look.eyes).put("acc", look.accessory)
-            .put("ears", look.ears).put("pattern", look.pattern).put("scene", look.scene))
+            .put("ears", look.ears).put("pattern", look.pattern).put("scene", look.scene)
+            .put("outfit", look.outfit).put("gun", look.portalGun))
         o.put("xp", xp).put("energy", energy.toDouble()).put("happy", happiness.toDouble())
         o.put("lastSeen", System.currentTimeMillis()).put("user", userName ?: "")
         o.put("facts", JSONObject().apply { facts.forEach { (k, f) -> put(k, JSONArray().put(f.topic).put(f.pred).put(f.kind)) } })

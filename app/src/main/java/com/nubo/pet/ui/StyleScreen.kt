@@ -94,6 +94,14 @@ fun StyleScreen(vm: PetViewModel) {
         Chooser("Ojos", Unlocks.eyes, look.eyes, lvl) { vm.updateLook(look.copy(eyes = it)) }
         Chooser("Estampado", Unlocks.patterns, look.pattern, lvl) { vm.updateLook(look.copy(pattern = it)) }
         Chooser("Accesorios", Unlocks.accessories, look.accessory, lvl) { vm.updateLook(look.copy(accessory = it)) }
+        Chooser("Disfraz", Unlocks.outfits, look.outfit, lvl) { vm.updateLook(look.copy(outfit = it)) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("🫧 Lanzaportales", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("De vez en cuando se mete en un portal y aparece en otro sitio (también en tu pantalla)", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = look.portalGun, onCheckedChange = { vm.updateLook(look.copy(portalGun = it)) })
+        }
         Chooser("Escenario", Unlocks.scenes, look.scene, lvl) { vm.updateLook(look.copy(scene = it)) }
         Text("Sube de nivel enseñándole cosas, jugando, cuidándolo y explorando. En el nivel 3 crece y en el 6 evoluciona ✨",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)

@@ -69,7 +69,7 @@ private fun heart(cx: Float, cy: Float, s: Float) = Path().apply {
 
 fun DrawScope.drawNubo3D(
     look: Look, mood: Mood, level: Int, b: Float, st: Float, spin: Float, walking: Boolean,
-    blink: Float, squash: Float, hop: Float, tx: Float, ty: Float, waveT: Float = 0f,
+    blink: Float, squash: Float, hop: Float, tx: Float, ty: Float, waveT: Float = 0f, gadget: Boolean = false,
 ) {
     val yaw = tx * 0.55f
     val pitch = ty * 0.28f
@@ -161,6 +161,8 @@ fun DrawScope.drawNubo3D(
     parts += 0f to { body(look, mood, base, cx, cy, rx, ry, rz, R, yaw, pitch, b, blink, tx, ty, spin, ::s) }
     // accesorios 3D (cada pieza con su profundidad: lo que queda detrás de la cabeza se tapa)
     accessory3D(parts, look.accessory, R, yaw, pitch, b, ::s)
+    outfit3D(parts, look.outfit, cx, cy, R, yaw, ground, ::s)
+    if (gadget) portalGun3D(parts, R, ::s)
     parts.sortBy { it.first }
     parts.forEach { it.second() }
 }
@@ -381,5 +383,127 @@ private fun DrawScope.body(
         val pts = (0..12).map { k -> val t = k / 12f * 2 - 1; s(t * width, -0.2f - smile * (1 - t * t) + (if (mood == Mood.DIZZY) sin(t * 9) * 0.025f else 0f)) }.filter { it.nz > 0.05f }
         if (pts.size > 2) drawPath(Path().apply { pts.forEachIndexed { k, p -> if (k == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }, INK3,
             style = Stroke(R * 0.045f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+
+/** Disfraces originales en 3D: caballero, agente de supervivencia, saltarín y astronauta. */
+private fun DrawScope.outfit3D(parts: ArrayList<Pair<Float, () -> Unit>>, of: Int, cx: Float, cy: Float, R: Float, yaw: Float, ground: Float, s: (Float, Float) -> P3) {
+    fun add(z: Float, f: () -> Unit) { parts += z to f }
+    val la = s(-1.05f, -0.38f); val ra = s(1.05f, -0.38f)
+    val cr = androidx.compose.ui.geometry.CornerRadius(R * 0.05f)
+    fun surfLine(v: Float, u0: Float, u1: Float, minNz: Float = 0f) = (0..24).map { k -> s(u0 + k * (u1 - u0) / 24, v) }.filter { it.nz > minNz }
+    fun pathOf(pts: List<P3>) = Path().apply { pts.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
+    when (of) {
+        1 -> { // caballero: capa, escudo y espada de madera
+            add(-R * 3) {
+                val sl = s(-0.9f, 0.35f); val sr = s(0.9f, 0.35f)
+                drawPath(Path().apply {
+                    moveTo(sl.x, sl.y); quadraticTo(cx - R * 1.55f, cy + R * 0.6f, cx - R * 1.25f, cy + R * 1.05f)
+                    lineTo(cx + R * 1.25f, cy + R * 1.05f); quadraticTo(cx + R * 1.55f, cy + R * 0.6f, sr.x, sr.y); close()
+                }, lin(cx - R * 1.3f, 0f, cx + R * 1.3f, 0f, 0f to Color(0xFF7A1424), 0.3f to Color(0xFFC8283F), 0.7f to Color(0xFFA01C31), 1f to Color(0xFF5C0D1A)))
+            }
+            add(R * 0.4f) {
+                translate(la.x - R * 0.05f, la.y + R * 0.1f) { scale(max(0.45f, abs(cos(yaw - 0.5f))), 1f, Offset.Zero) {
+                    ball(0f, 0f, R * 0.32f, R * 0.36f, Color(0xFFA8763E))
+                    drawCircle(lin(-R * 0.3f, -R * 0.3f, R * 0.3f, R * 0.3f, 0f to Color(0xFFF4F4F8), 0.5f to Color(0xFF9AA0B4), 1f to Color(0xFF55596B)), R * 0.33f, Offset.Zero, style = Stroke(R * 0.06f))
+                    drawPath(starPath(0f, 0f, R * 0.14f, R * 0.06f), Color(0xFFFFD23F))
+                } }
+            }
+            add(R * 0.5f) {
+                translate(ra.x + R * 0.05f, ra.y + R * 0.1f) { rotate(-29f, Offset.Zero) {
+                    drawRoundRect(lin(-R * 0.05f, 0f, R * 0.05f, 0f, 0f to Color(0xFFF3D9A8), 0.5f to Color(0xFFD9A868), 1f to Color(0xFF8F6431)),
+                        Offset(-R * 0.06f, -R * 0.78f), Size(R * 0.12f, R * 0.7f), cr)
+                    drawRoundRect(Color(0xFF6B4423), Offset(-R * 0.17f, -R * 0.1f), Size(R * 0.34f, R * 0.07f), cr)
+                    ball(0f, R * 0.02f, R * 0.06f, R * 0.08f, Color(0xFF6B4423))
+                } }
+            }
+        }
+        2 -> { // agente de supervivencia: linterna frontal, tirantes, chaleco con bolsillos y botiquín
+            add(R * 0.3f) {
+                val band = surfLine(0.78f, -1.4f, 1.4f)
+                if (band.size > 1) drawPath(pathOf(band), Color(0xFF2F3328), style = Stroke(R * 0.1f, cap = StrokeCap.Round))
+                val lp = s(0f, 0.8f)
+                if (lp.nz > 0f) {
+                    val deg = Math.toDegrees((-2.1f + yaw).toDouble()).toFloat()
+                    drawArc(Brush.radialGradient(listOf(Color(0x80FFFAC8), Color(0x00FFFAC8)), Offset(lp.x, lp.y), R * 1.2f), deg, 60f, true,
+                        Offset(lp.x - R * 1.2f, lp.y - R * 1.2f), Size(R * 2.4f, R * 2.4f))
+                    drawRoundRect(lin(lp.x - R * 0.12f, 0f, lp.x + R * 0.12f, 0f, 0f to Color(0xFF6E7366), 1f to Color(0xFF2C2F27)),
+                        Offset(lp.x - R * 0.13f * lp.nz, lp.y - R * 0.09f), Size(R * 0.26f * lp.nz, R * 0.18f), cr)
+                    ball(lp.x, lp.y, R * 0.07f * lp.nz, R * 0.07f, Color(0xFFFFF6B0))
+                }
+            }
+            add(R * 0.25f) {
+                for (i in listOf(-1, 1)) {
+                    val a = s(i * 0.85f, 0.05f); val z = s(i * 0.62f, -0.45f); if (a.nz < 0f) continue
+                    drawPath(Path().apply { moveTo(a.x, a.y); quadraticTo((a.x + z.x) / 2 + i * R * 0.05f, (a.y + z.y) / 2, z.x, z.y) }, Color(0xFF4B5236), style = Stroke(R * 0.09f))
+                }
+                val vest = surfLine(-0.5f, -1.3f, 1.3f)
+                if (vest.size > 1) drawPath(pathOf(vest), Brush.verticalGradient(listOf(Color(0xFF7C8A56), Color(0xFF4B5236)), cy, cy + R), style = Stroke(R * 0.42f, cap = StrokeCap.Round))
+                for (i in listOf(-1, 1)) {
+                    val p = s(i * 0.38f, -0.5f); if (p.nz < 0.1f) continue
+                    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF8E9C66), Color(0xFF56603C)), p.y - R * 0.1f, p.y + R * 0.1f),
+                        Offset(p.x - R * 0.12f * p.nz, p.y - R * 0.1f), Size(R * 0.24f * p.nz, R * 0.2f), cr)
+                    drawRect(Color(0xFF3F4630), Offset(p.x - R * 0.12f * p.nz, p.y - R * 0.1f), Size(R * 0.24f * p.nz, R * 0.05f))
+                }
+                val m = s(0f, -0.48f)
+                if (m.nz > 0.2f) {
+                    drawRect(Color.White, Offset(m.x - R * 0.07f, m.y - R * 0.07f), Size(R * 0.14f, R * 0.14f))
+                    drawRect(Color(0xFFE6455A), Offset(m.x - R * 0.025f, m.y - R * 0.06f), Size(R * 0.05f, R * 0.12f))
+                    drawRect(Color(0xFFE6455A), Offset(m.x - R * 0.06f, m.y - R * 0.025f), Size(R * 0.12f, R * 0.05f))
+                }
+            }
+        }
+        3 -> for (i in listOf(-1, 1)) { // saltarín: botas con muelles
+            val f = s(i * 0.5f, -1.05f)
+            add(f.z + R * 0.05f) {
+                val gy = min(f.y, ground - R * 0.02f)
+                for (k in 0 until 4) drawOval(lin(f.x - R * 0.13f, 0f, f.x + R * 0.13f, 0f, 0f to Color(0xFFEEF0F6), 0.5f to Color(0xFF9AA0B4), 1f to Color(0xFF4B4F60)),
+                    Offset(f.x - R * 0.13f, gy + R * 0.015f + k * R * 0.06f), Size(R * 0.26f, R * 0.07f), style = Stroke(R * 0.035f))
+                ball(f.x, gy - R * 0.02f, R * 0.24f, R * 0.15f, Color(0xFFE6455A))
+                drawArc(Color.White, 0f, 180f, true, Offset(f.x - R * 0.24f, gy + R * 0.01f), Size(R * 0.48f, R * 0.1f))
+            }
+        }
+        4 -> { // astronauta: cuello metálico y casco de burbuja
+            add(R * 0.3f) {
+                val ring = surfLine(-0.62f, -1.5f, 1.5f, -0.1f)
+                if (ring.size > 1) drawPath(pathOf(ring), lin(cx - R, 0f, cx + R, 0f, 0f to Color(0xFFF4F5FA), 0.4f to Color(0xFFB9BED0), 1f to Color(0xFF6A6F82)), style = Stroke(R * 0.18f, cap = StrokeCap.Round))
+            }
+            add(R * 5) {
+                val hc = Offset(cx, cy - R * 0.12f); val hr = R * 1.42f
+                drawCircle(Brush.radialGradient(0f to Color(0x1AFFFFFF), 0.8f to Color(0x1AC8E6FF), 1f to Color(0x73A0D2FF), center = Offset(hc.x - hr * 0.3f, hc.y - hr * 0.35f), radius = hr * 1.3f), hr, hc)
+                drawCircle(Color.White.copy(alpha = 0.55f), hr, hc, style = Stroke(R * 0.035f))
+                drawArc(Color.White.copy(alpha = 0.8f), 206f, 46f, false, Offset(hc.x - hr * 0.86f, hc.y - hr * 0.86f), Size(hr * 1.72f, hr * 1.72f), style = Stroke(R * 0.07f, cap = StrokeCap.Round))
+                drawArc(Color.White.copy(alpha = 0.8f), 263f, 9f, false, Offset(hc.x - hr * 0.86f, hc.y - hr * 0.86f), Size(hr * 1.72f, hr * 1.72f), style = Stroke(R * 0.07f, cap = StrokeCap.Round))
+            }
+        }
+    }
+}
+
+/** Lanzaportales de burbujas (diseño original de Nubo), en la mano derecha. */
+private fun DrawScope.portalGun3D(parts: ArrayList<Pair<Float, () -> Unit>>, R: Float, s: (Float, Float) -> P3) {
+    val h = s(1.05f, -0.38f)
+    parts += (R * 1.5f) to {
+        translate(h.x + R * 0.12f, h.y + R * 0.05f) { rotate(-14f, Offset.Zero) {
+            val teal = lin(0f, 0f, 0f, R * 0.3f, 0f to Color(0xFF2FB5B0), 1f to Color(0xFF13706C))
+            drawRoundRect(lin(0f, -R * 0.15f, 0f, R * 0.15f, 0f to Color.White, 0.5f to Color(0xFFD7F3F2), 1f to Color(0xFF79B8B6)),
+                Offset(-R * 0.08f, -R * 0.13f), Size(R * 0.62f, R * 0.26f), androidx.compose.ui.geometry.CornerRadius(R * 0.13f))
+            drawRoundRect(teal, Offset(0f, R * 0.05f), Size(R * 0.13f, R * 0.3f), androidx.compose.ui.geometry.CornerRadius(R * 0.05f))
+            drawRoundRect(teal, Offset(R * 0.5f, -R * 0.09f), Size(R * 0.18f, R * 0.18f), androidx.compose.ui.geometry.CornerRadius(R * 0.06f))
+            drawCircle(Brush.radialGradient(listOf(Color(0xE6FF8CC8), Color(0x00FF8CC8)), Offset(R * 0.24f, 0f), R * 0.22f), R * 0.22f, Offset(R * 0.24f, 0f))
+            ball(R * 0.24f, 0f, R * 0.1f, R * 0.1f, Color(0xFFFF8FCB))
+        } }
+    }
+}
+
+/** Portal de agua en el suelo (para teletransportarse con el lanzaportales). open: 0..1 */
+fun DrawScope.drawPortal(cx: Float, groundY: Float, R: Float, open: Float, spin: Float) {
+    if (open <= 0f) return
+    val w = R * 1.3f * open
+    drawOval(Brush.radialGradient(0f to Color(0xFF0E3A6E), 0.6f to Color(0xFF2FB5B0), 1f to Color(0x002FB5B0), center = Offset(cx, groundY), radius = w),
+        Offset(cx - w, groundY - w * 0.22f), Size(w * 2, w * 0.44f))
+    rotate(0f, Offset(cx, groundY)) {
+        drawArc(Color(0xCCFF8CC8), spin, 250f, false, Offset(cx - w * 0.8f, groundY - w * 0.17f), Size(w * 1.6f, w * 0.34f), style = Stroke(R * 0.04f, cap = StrokeCap.Round))
+        drawArc(Color(0x99FFFFFF), spin + 180f, 140f, false, Offset(cx - w * 0.55f, groundY - w * 0.12f), Size(w * 1.1f, w * 0.24f), style = Stroke(R * 0.025f, cap = StrokeCap.Round))
     }
 }
