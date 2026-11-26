@@ -60,6 +60,13 @@ class MainActivity : ComponentActivity() {
     private val perms = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { vm.onPermissionsResult() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Informe de errores: si la app se cierra de golpe, se guarda qué pasó para enseñártelo al volver a abrirla
+        val crashFile = java.io.File(filesDir, "crash.txt")
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching { crashFile.writeText("Nubo ${BuildConfigLite.version(this)} · Android ${Build.VERSION.RELEASE} · ${Build.MODEL}\n\n" + e.stackTraceToString().take(6000)) }
+            previous?.uncaughtException(t, e)
+        }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val wanted = buildList {
@@ -68,7 +75,26 @@ class MainActivity : ComponentActivity() {
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (wanted.isNotEmpty()) perms.launch(wanted.toTypedArray())
-        setContent { NuboTheme(vm.theme) { App(vm) { perms.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) } } }
+        val lastCrash = crashFile.takeIf { it.exists() }?.readText()?.also { crashFile.delete() }
+        setContent {
+            NuboTheme(vm.theme) {
+                App(vm) { perms.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) }
+                var show by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(lastCrash != null) }
+                if (show && lastCrash != null) androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { show = false },
+                    title = { Text("😵 Nubo se cayó la última vez") },
+                    text = { Text("Copia este informe y mándaselo a Claude para que lo arregle:\n\n" + lastCrash.take(900), style = MaterialTheme.typography.bodySmall) },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = {
+                            val cm = getSystemService(android.content.ClipboardManager::class.java)
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("Informe de Nubo", lastCrash))
+                            toast(this@MainActivity, "Informe copiado 📋"); show = false
+                        }) { Text("Copiar informe") }
+                    },
+                    dismissButton = { androidx.compose.material3.TextButton(onClick = { show = false }) { Text("Cerrar") } },
+                )
+            }
+        }
     }
 
     /** El usuario sale con Inicio/Recientes: Nubo sale a pasear por la pantalla (la app aún está en primer plano, así que se permite). */
@@ -144,6 +170,10 @@ fun App(vm: PetViewModel, askNotifications: () -> Unit) {
             }
         }
     }
+}
+
+object BuildConfigLite {
+    fun version(ctx: Context): String = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?"
 }
 
 private fun toast(ctx: Context, s: String) = Toast.makeText(ctx, s, Toast.LENGTH_LONG).show()

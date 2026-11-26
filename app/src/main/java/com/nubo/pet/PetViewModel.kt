@@ -369,9 +369,10 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     val explorerApps = mutableStateListOf<String>().apply { addAll(mem.explorerApps) }
     val usageAccess get() = Explorer.hasUsageAccess(getApplication())
     fun launcherApps() = Explorer.launcherApps(getApplication())
+    // Lee de «mem» (no de los estados): se llama desde init, antes de que existan las propiedades de más abajo
     private fun syncExplorer() {
-        OverlayService.prefs(getApplication()).edit().putBoolean("explorer", explorer).putInt("explorerMin", explorerMin)
-            .putString("explorerApps", explorerApps.joinToString(",")).apply()
+        OverlayService.prefs(getApplication()).edit().putBoolean("explorer", mem.explorer).putInt("explorerMin", mem.explorerMin)
+            .putString("explorerApps", mem.explorerApps.joinToString(",")).apply()
     }
     fun changeExplorer(v: Boolean) { explorer = v; mem.explorer = v; syncExplorer(); save() }
     fun changeExplorerMin(v: Int) { explorerMin = v; mem.explorerMin = v; syncExplorer(); save() }
