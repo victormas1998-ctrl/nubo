@@ -1,5 +1,13 @@
 package com.nubo.pet.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -11,6 +19,17 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+
+/** Fondo animado independiente, para que Nubo pueda pasear por encima. El suelo coincide con el de [Creature]. */
+@Composable
+fun SceneBackground(scene: Int, level: Int, modifier: Modifier = Modifier) {
+    val clock = rememberInfiniteTransition(label = "scene").animateFloat(0f, 600f, infiniteRepeatable(tween(600_000, easing = LinearEasing)), label = "t")
+    Canvas(modifier) {
+        val stage = when { level >= 6 -> 1f; level >= 3 -> 0.9f; else -> 0.78f }
+        val r = size.minDimension * 0.30f * stage
+        drawScene(scene, java.time.LocalTime.now().hour, clock.value, center.y + r)
+    }
+}
 
 /**
  * Escenarios animados detrás de Nubo (dibujados con código, sin imágenes):

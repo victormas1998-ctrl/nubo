@@ -63,6 +63,13 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     var overlayOn by mutableStateOf(false); private set
     var sleeping by mutableStateOf(false); private set
     var torchOn by mutableStateOf(false); private set
+    var autoOverlay by mutableStateOf(mem.autoOverlay); private set
+    var chatty by mutableIntStateOf(mem.chatty); private set
+    var theme by mutableIntStateOf(mem.theme); private set
+    var wander by mutableStateOf(mem.wander); private set
+    /** Cambia cuando cambia lo aprendido, para refrescar la pestaña «Saber». */
+    var memVersion by mutableIntStateOf(0); private set
+    private var autoStarted = false
     private var reaction by mutableStateOf<Mood?>(null)
     private var reactionJob: Job? = null
 
@@ -71,6 +78,15 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     val factsCount get() = mem.facts.size
     val objectsCount get() = mem.objects.size
     val knowledgeCount get() = knowledge.size
+    val encyclopedia: List<KnowEntry> get() = knowledge
+    val gamesPlayed get() = mem.count("games")
+    val gamesWon get() = mem.count("wins")
+    fun facts(): List<Pair<String, Fact>> { memVersion; return mem.facts.entries.map { it.key to it.value }.reversed() }
+    fun objects(): List<Pair<String, String>> { memVersion; return mem.objects.entries.map { it.key to it.value }.reversed() }
+    fun likes(): List<String> { memVersion; return mem.likes.toList() }
+    fun forgetFact(key: String) { mem.facts.remove(key); memVersion++; save() }
+    fun forgetObject(key: String) { mem.objects.remove(key); memVersion++; save() }
+    fun forgetLike(l: String) { mem.likes.remove(l); memVersion++; save() }
     val lastPetMessage get() = messages.lastOrNull { it.fromPet }?.text
 
     private var foreground = false
@@ -142,6 +158,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
             gainXp(r.xp)
             r.action?.let { handle(it) }
             checkAchievements()
+            memVersion++
             save()
         }
     }
@@ -266,9 +283,69 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         gainXp(2); checkAchievements()
     }
 
+    fun feedWith(f: Food) {
+        if (level < f.level) return
+        if (energy > 95) { say("Estoy llenísimo… 🫃 no me cabe ni una miga", Mood.SLEEPY); return }
+        energy = (energy + f.energy).coerceIn(0f, 100f); happiness = (happiness + f.joy).coerceIn(0f, 100f)
+        mem.energy = energy; mem.happiness = happiness
+        mem.inc("feeds"); fx.tryEmit(Fx.FOOD)
+        say(f.reaction, if (f.joy < 0) Mood.SAD else Mood.EXCITED)
+        gainXp(2); checkAchievements(); save()
+    }
+
+    fun activity(id: String) {
+        lastInteraction = System.currentTimeMillis()
+        when (id) {
+            "bath" -> { happiness = (happiness + 10f).coerceAtMost(100f); fx.tryEmit(Fx.BUBBLES)
+                say(listOf("¡Splash! 🫧 Los ajolotes vivimos en el agua, ¡esto es el paraíso!", "Burbujitas… 🛁 qué gustito", "¡Glu glu glu! 🫧").random(), Mood.LOVE) }
+            "nap" -> { sleeping = true; energy = (energy + 15f).coerceAtMost(100f); fx.tryEmit(Fx.ZZZ); say("Una siestecita… 😴 Tócame para despertarme.", Mood.SLEEPY) }
+            "ball" -> { mem.inc("games"); fx.tryEmit(Fx.STARS); react(Mood.EXCITED, 2500)
+                say(listOf("⚽ ¡Golazo! ¿Has visto eso?", "⚽ ¡La paré con la cola!", "⚽ Uy, se me escapó… ¡otra!").random(), Mood.EXCITED); gainXp(2) }
+            "dance" -> { fx.tryEmit(Fx.NOTES); fx.tryEmit(Fx.CONFETTI); say("💃 ¡Mira qué pasos de ajolote! Branquias arriba, cola abajo…", Mood.EXCITED); gainXp(1) }
+            "breathe" -> { say("🧘 Respira conmigo: inspira 4 segundos… aguanta 4… suelta 4… espera 4. Repite 3 veces. Yo muevo las branquias al ritmo 🫧", Mood.LOVE) }
+            "music" -> { fx.tryEmit(Fx.NOTES); say("🎵 La-la-lá… soy un ajolote y canto bajo el agua, glu-glu 🎶", Mood.HAPPY) }
+        }
+        energy = (energy - if (id == "ball" || id == "dance") 4f else 0f).coerceAtLeast(0f)
+        checkAchievements(); save()
+    }
+
+    fun setAutoOverlay(on: Boolean) {
+        val ctx = getApplication<Application>()
+        if (on && !Settings.canDrawOverlays(ctx)) { skipLeave = true; events.tryEmit(UiEvent.OpenUri("package:${ctx.packageName}", OVERLAY_SETTINGS)); return }
+        autoOverlay = on; mem.autoOverlay = on; save()
+    }
+    fun setChatty(v: Int) { chatty = v; mem.chatty = v; save() }
+    fun setTheme(v: Int) { theme = v; mem.theme = v; save() }
+    fun setWander(v: Boolean) { wander = v; mem.wander = v; save() }
+
+    /** Al minimizar la app: Nubo sale a pasear por la pantalla (si está activado y hay permiso). */
+    /** Llamar antes de abrir una pantalla propia (micrófono, selector de archivos, ajustes): no es «salir». */
+    fun internalNavigation() { skipLeave = true }
+    private var skipLeave = false
+
+    fun onLeavingApp() {
+        if (skipLeave) { skipLeave = false; return }
+        val ctx = getApplication<Application>()
+        if (!autoOverlay || overlayOn || !Settings.canDrawOverlays(ctx)) return
+        runCatching {
+            OverlayService.prefs(ctx).edit().putBoolean("stopped", false).apply()
+            ctx.startForegroundService(Intent(ctx, OverlayService::class.java))
+            autoStarted = true
+        }
+    }
+
+    /** Al volver a la app: si salió solo, vuelve a «entrar». */
+    private fun onReturningToApp() {
+        if (!autoStarted) return
+        autoStarted = false
+        val ctx = getApplication<Application>()
+        runCatching { ctx.stopService(Intent(ctx, OverlayService::class.java)) }
+        talkMaybe(listOf("¡Ya estoy de vuelta en casa! 🏠", "¡Qué paseo más chulo por tu pantalla! 🐾", "¡Hola otra vez! Estaba fuera curioseando 👀").random())
+    }
+
     fun pet() {
         happiness = (happiness + 2f).coerceAtMost(100f)
-        sleeping = false
+        if (sleeping) { sleeping = false; talkMaybe("¡Ah! ¡Ya estoy despierto! 🥱") }
         react(Mood.EXCITED, 1200)
         lastInteraction = System.currentTimeMillis()
         mem.inc("pets"); if (mem.count("pets") % 10 == 0) gainXp(1)
@@ -315,6 +392,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     fun setOverlay(on: Boolean) {
         val ctx = getApplication<Application>()
         if (on && !Settings.canDrawOverlays(ctx)) {
+            skipLeave = true
             events.tryEmit(UiEvent.OpenUri("package:${ctx.packageName}", OVERLAY_SETTINGS))
             return
         }
@@ -379,7 +457,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         if (fg) {
             sensors.start(); sensors.setCompass(mapVisible); tracker.start(mapVisible)
             if (voiceOn && voice == null) voice = Voice(getApplication())
-            checkStreak(); syncOverlay()
+            skipLeave = false; onReturningToApp(); checkStreak(); syncOverlay()
         } else {
             sensors.stop(); tracker.stop(); voice?.stop(); save()
         }
@@ -403,7 +481,8 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
             mem.energy = energy; mem.happiness = happiness
             if (!foreground) continue
             val idle = System.currentTimeMillis() - lastInteraction
-            if (idle > 60_000 && !thinking && !typing && !sleeping && Random.nextFloat() < 0.35f) {
+            val chance = when (chatty) { 0 -> 0.1f; 2 -> 0.65f; else -> 0.35f }
+            if (idle > (if (chatty == 2) 35_000 else 60_000) && !thinking && !typing && !sleeping && Random.nextFloat() < chance) {
                 brain.idleThought(ctx())?.let { (txt, m) -> say(txt, m); lastInteraction = System.currentTimeMillis() }
             }
             if (n % 4 == 0) { syncOverlay(); save() }

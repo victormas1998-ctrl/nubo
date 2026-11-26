@@ -33,6 +33,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,7 +68,7 @@ fun StyleScreen(vm: PetViewModel) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(28.dp))) {
-            Creature(look, vm.mood, lvl, Modifier.fillMaxSize(), showScene = true,
+            Creature(look, vm.mood, lvl, Modifier.fillMaxSize(), showScene = true, walking = false,
                 tiltX = { vm.sensors.tiltX.floatValue }, tiltY = { vm.sensors.tiltY.floatValue },
                 onTap = vm::pet, onDoubleTap = vm::jump, onLongPress = vm::hug, onStroke = vm::stroke)
         }
@@ -91,8 +95,28 @@ fun StyleScreen(vm: PetViewModel) {
         Text("Sube de nivel enseñándole cosas, jugando, cuidándolo y explorando. En el nivel 3 crece y en el 6 evoluciona ✨",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
 
+        // ---- comportamiento
+        Section("⚙️ Comportamiento")
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("¿Cuánto habla por su cuenta?", fontWeight = FontWeight.Bold)
+                Segmented(listOf("🤫 Poco", "🙂 Normal", "🗣️ Mucho"), vm.chatty) { vm.setChatty(it) }
+                Text("Tema de la app", fontWeight = FontWeight.Bold)
+                Segmented(listOf("📱 Auto", "☀️ Claro", "🌙 Oscuro"), vm.theme) { vm.setTheme(it) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Pasear libremente", fontWeight = FontWeight.Bold)
+                        Text("Camina solo por su escenario", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = vm.wander, onCheckedChange = { vm.setWander(it) })
+                }
+            }
+        }
+
         // ---- jugar en la pantalla
-        SettingCard("🐾 Paseo por tu pantalla", vm.overlayOn, { vm.setOverlay(it) },
+        SettingCard("🚪 Salir a la pantalla al minimizar", vm.autoOverlay, { vm.setAutoOverlay(it) },
+            "Cuando sales de la app (botón de inicio), ${look.name} sale a pasear por encima de lo que estés usando. Al volver, regresa a casa solo.")
+        SettingCard("🐾 Paseo por tu pantalla (siempre)", vm.overlayOn, { vm.setOverlay(it) },
             "${look.name} sale de la app y pasea por encima de lo que estés usando. Arrástralo, suéltalo para que caiga, tócalo… " +
                 "y caza las galletas que aparecen para darle de comer. Mantenlo pulsado para que vuelva a casa.")
         SettingCard("🔊 Voz", vm.voiceOn, { vm.setVoice(it) },
@@ -133,7 +157,7 @@ fun StyleScreen(vm: PetViewModel) {
                 )
                 if (vm.llmBusy) CircularProgressIndicator(Modifier.size(28.dp))
                 else if (vm.llmReady) OutlinedButton(onClick = vm::removeModel) { Text("Quitar modelo") }
-                else Button(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Importar modelo (.task)") }
+                else Button(onClick = { vm.internalNavigation(); picker.launch(arrayOf("*/*")) }) { Text("Importar modelo (.task)") }
             }
         }
 
@@ -181,6 +205,16 @@ private fun Chooser(title: String, options: List<Pair<String, Int>>, selected: I
         options.forEachIndexed { i, (n, need) ->
             val ok = level >= need
             FilterChip(selected = selected == i, enabled = ok, onClick = { onPick(i) }, label = { Text(if (ok) n else "🔒 $n · Nv $need") })
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Segmented(options: List<String>, selected: Int, onPick: (Int) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        options.forEachIndexed { i, l ->
+            SegmentedButton(selected = selected == i, onClick = { onPick(i) }, shape = SegmentedButtonDefaults.itemShape(i, options.size)) { Text(l, maxLines = 1) }
         }
     }
 }

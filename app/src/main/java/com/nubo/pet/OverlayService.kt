@@ -155,7 +155,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             }
             Creature(
                 look = look, mood = mood, level = level, walking = walking,
-                modifier = Modifier.size(dp2(100)).graphicsLayer { scaleX = if (facingRight) 1f else -1f },
+                modifier = Modifier.size(dp2(100)).graphicsLayer { scaleX = if (facingRight) -1f else 1f },
                 onTap = { tap() }, onDoubleTap = { openApp() }, onLongPress = { goHome() },
             )
         }

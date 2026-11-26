@@ -5,7 +5,7 @@ import kotlin.math.sqrt
 enum class Mood { HAPPY, NEUTRAL, SAD, SLEEPY, DIZZY, CURIOUS, EXCITED, HUNGRY, LOVE }
 
 /** Efectos visuales que acompañan a una respuesta. */
-enum class Fx { HEARTS, FOOD, STARS, CONFETTI, QUESTION, NOTES, ZZZ }
+enum class Fx { HEARTS, FOOD, STARS, CONFETTI, QUESTION, NOTES, ZZZ, BUBBLES }
 
 data class Look(
     val name: String = "Nubo",
@@ -64,6 +64,23 @@ sealed interface UiEvent {
     data class Speak(val text: String) : UiEvent
     data class Haptic(val strong: Boolean) : UiEvent
     data object AskNotifications : UiEvent
+}
+
+/** Comidas para elegir: emoji, nombre, energía, felicidad, nivel necesario, reacción. */
+data class Food(val emoji: String, val name: String, val energy: Float, val joy: Float, val level: Int, val reaction: String)
+
+object Foods {
+    val all = listOf(
+        Food("🪱", "Gusanito", 30f, 8f, 1, "¡MI FAVORITO! Los ajolotes adoramos los gusanitos 🤤"),
+        Food("🍎", "Manzana", 20f, 3f, 1, "Crunch crunch… ¡qué fresquita! 🍎"),
+        Food("🍪", "Galleta", 12f, 8f, 1, "¡Galleta! No se lo digas a mi dentista 🤫"),
+        Food("🦐", "Gambitas", 35f, 10f, 2, "¡Gambitas! Esto es un banquete de río 🦐✨"),
+        Food("🍣", "Sushi", 30f, 6f, 3, "Itadakimasu… ¡qué elegante soy! 🍣"),
+        Food("🥦", "Brócoli", 25f, -3f, 1, "Mmm… vale, me lo como porque es sano 😑🥦"),
+        Food("🍦", "Helado", 10f, 15f, 4, "¡Brrr! ¡Me ha dado frío en el cerebro! 🧠🍦"),
+        Food("🍓", "Fresas", 18f, 9f, 2, "¡Fresas! Sabías que no son bayas, ¿verdad? 🍓"),
+        Food("🎂", "Tarta", 20f, 20f, 6, "¡¿Es mi cumpleaños?! ¡Tarta! 🎂🎉"),
+    )
 }
 
 /** Lo que se desbloquea al subir de nivel: nombre a nivel necesario. */

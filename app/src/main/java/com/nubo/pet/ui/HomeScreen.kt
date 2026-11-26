@@ -54,6 +54,14 @@ import androidx.compose.ui.unit.dp
 import com.nubo.pet.PetViewModel
 import com.nubo.pet.xpForLevel
 import kotlinx.coroutines.delay
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import kotlin.math.abs
+import kotlin.random.Random
 
 @Composable
 fun HomeScreen(vm: PetViewModel) {
@@ -76,13 +84,8 @@ fun HomeScreen(vm: PetViewModel) {
                 Modifier.fillMaxWidth().weight(0.46f).padding(horizontal = 10.dp).clip(RoundedCornerShape(28.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Creature(
-                    look = vm.look, mood = vm.mood, level = vm.level, showScene = true,
-                    modifier = Modifier.fillMaxSize(),
-                    tiltX = { vm.sensors.tiltX.floatValue }, tiltY = { vm.sensors.tiltY.floatValue },
-                    onTap = vm::pet, onDoubleTap = vm::jump, onLongPress = vm::hug, onStroke = vm::stroke,
-                )
-                // bocadillo tipo cómic con lo último que ha dicho
+                SceneBackground(vm.look.scene, vm.level, Modifier.fillMaxSize())
+                WanderingNubo(vm, Modifier.fillMaxSize())
                 SpeechBubble(bubble, Modifier.align(Alignment.TopCenter).padding(10.dp))
                 if (vm.thinking) Surface(Modifier.align(Alignment.BottomCenter).padding(8.dp), shape = RoundedCornerShape(12.dp), color = Color.Black.copy(alpha = 0.35f)) {
                     Text("pensando…", Modifier.padding(horizontal = 10.dp, vertical = 3.dp), color = Color.White, style = MaterialTheme.typography.labelMedium)
@@ -120,6 +123,7 @@ fun HomeScreen(vm: PetViewModel) {
                 Spacer(Modifier.size(6.dp))
                 if (input.isBlank()) FilledIconButton(onClick = {
                     runCatching {
+                        vm.internalNavigation()
                         mic.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
@@ -132,6 +136,41 @@ fun HomeScreen(vm: PetViewModel) {
         }
         FxLayer(vm.fx, Modifier.fillMaxSize())
     }
+}
+
+/**
+ * Nubo paseando libremente por su escenario: elige sitios al azar, camina hacia ellos (girándose),
+ * se para a mirar y vuelve a empezar. La posición se lee solo al dibujar: no recompone la pantalla.
+ */
+@Composable
+private fun WanderingNubo(vm: PetViewModel, modifier: Modifier) {
+    val x = remember { Animatable(0f) }
+    var walking by remember { mutableStateOf(false) }
+    var facingRight by remember { mutableStateOf(false) }
+    var widthPx by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(vm.wander) {
+        if (!vm.wander) { walking = false; x.animateTo(0f, tween(600)); return@LaunchedEffect }
+        while (true) {
+            delay(Random.nextLong(2500, 6500))
+            if (vm.thinking || vm.sleeping || vm.typing) continue
+            val target = Random.nextFloat() * 1.5f - 0.75f
+            if (abs(target - x.value) < 0.15f) continue
+            facingRight = target > x.value
+            walking = true
+            x.animateTo(target, tween((abs(target - x.value) * 2800).toInt().coerceAtLeast(400), easing = LinearEasing))
+            walking = false
+        }
+    }
+    Creature(
+        look = vm.look, mood = vm.mood, level = vm.level, walking = walking,
+        // la cola se dibuja a la derecha: sin voltear, Nubo mira a la izquierda
+        modifier = modifier.onSizeChanged { widthPx = it.width.toFloat() }.graphicsLayer {
+            translationX = x.value * widthPx * 0.3f
+            scaleX = if (facingRight) -1f else 1f
+        },
+        tiltX = { vm.sensors.tiltX.floatValue * (if (facingRight) -1f else 1f) }, tiltY = { vm.sensors.tiltY.floatValue },
+        onTap = vm::pet, onDoubleTap = vm::jump, onLongPress = vm::hug, onStroke = vm::stroke,
+    )
 }
 
 /** Bocadillo tipo cómic (fuera de cualquier Column/Row para usar la versión genérica de AnimatedVisibility). */

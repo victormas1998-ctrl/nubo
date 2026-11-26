@@ -39,7 +39,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import com.nubo.pet.ui.GamesScreen
 import com.nubo.pet.ui.HomeScreen
+import com.nubo.pet.ui.KnowScreen
 import com.nubo.pet.ui.MapScreen
 import com.nubo.pet.ui.StyleScreen
 
@@ -56,7 +58,13 @@ class MainActivity : ComponentActivity() {
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (wanted.isNotEmpty()) perms.launch(wanted.toTypedArray())
-        setContent { NuboTheme { App(vm) { perms.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) } } }
+        setContent { NuboTheme(vm.theme) { App(vm) { perms.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) } } }
+    }
+
+    /** El usuario sale con Inicio/Recientes: Nubo sale a pasear por la pantalla (la app aún está en primer plano, así que se permite). */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        vm.onLeavingApp()
     }
 
     override fun onStart() { super.onStart(); vm.onForeground(true) }
@@ -64,8 +72,9 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun NuboTheme(content: @Composable () -> Unit) {
-    val scheme = if (isSystemInDarkTheme())
+fun NuboTheme(mode: Int = 0, content: @Composable () -> Unit) {
+    val dark = when (mode) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
+    val scheme = if (dark)
         darkColorScheme(primary = Color(0xFFFFA6C9), secondary = Color(0xFFB9A6FF), primaryContainer = Color(0xFF5A2A45), tertiary = Color(0xFFFFD27F))
     else lightColorScheme(primary = Color(0xFFD9468A), secondary = Color(0xFF6C63FF), primaryContainer = Color(0xFFFFD9E8), tertiary = Color(0xFFFF9F1C))
     MaterialTheme(colorScheme = scheme, content = content)
@@ -79,7 +88,7 @@ fun App(vm: PetViewModel, askNotifications: () -> Unit) {
     LaunchedEffect(Unit) {
         vm.events.collect { e ->
             when (e) {
-                is UiEvent.OpenTab -> if (e.index >= 0) tab = e.index
+                is UiEvent.OpenTab -> if (e.index >= 0) tab = if (e.index == 1) 3 else e.index // 1 = mapa en el cerebro
                 is UiEvent.OpenUri -> openUri(ctx, e)
                 is UiEvent.Timer -> if (!Tools.timer(ctx, e.seconds, e.label)) toast(ctx, "No encuentro la app de reloj ⏱️")
                 is UiEvent.Alarm -> if (!Tools.alarm(ctx, e.hour, e.minute, e.label)) toast(ctx, "No encuentro la app de reloj ⏰")
@@ -90,19 +99,21 @@ fun App(vm: PetViewModel, askNotifications: () -> Unit) {
             }
         }
     }
-    LaunchedEffect(tab) { vm.onMapVisible(tab == 1) }
+    LaunchedEffect(tab) { vm.onMapVisible(tab == 3) }
 
     Scaffold(bottomBar = {
         NavigationBar {
-            listOf("🦎" to vm.look.name, "🗺️" to "Mapa", "🎨" to "Estilo").forEachIndexed { i, (icon, label) ->
-                NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Text(icon) }, label = { Text(label) })
+            listOf("🦎" to vm.look.name, "🎮" to "Jugar", "📚" to "Saber", "🗺️" to "Mapa", "🎨" to "Estilo").forEachIndexed { i, (icon, label) ->
+                NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Text(icon) }, label = { Text(label, maxLines = 1) })
             }
         }
     }) { pad ->
         Box(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).imePadding()) {
             when (tab) {
                 0 -> HomeScreen(vm)
-                1 -> MapScreen(vm)
+                1 -> GamesScreen(vm) { tab = 0 }
+                2 -> KnowScreen(vm) { tab = 0 }
+                3 -> MapScreen(vm)
                 else -> StyleScreen(vm)
             }
         }
