@@ -130,8 +130,9 @@ class Voice(ctx: Context, private var preset: Int = 0, private var voiceName: St
         if (voiceName.isNotBlank()) tts.voices?.firstOrNull { it.name == voiceName }?.let { tts.voice = it }
     }
 
-    fun say(text: String, whisper: Boolean = false) {
+    fun say(text: String, whisper: Boolean = false, extraPitch: Float = 1f) {
         if (!ready) { pending = text; return }
+        runCatching { tts.setPitch(VoicePresets.all.getOrElse(preset) { VoicePresets.all[0] }.second * pitchMul * extraPitch) }
         val clean = text.replace(Regex("[\\p{So}\\p{Cn}\\uFE0F\\u200D]"), "").replace("•", ",").trim()
         val params = android.os.Bundle().apply { if (whisper) putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0.45f) }
         tts.speak(clean, TextToSpeech.QUEUE_FLUSH, params, "nubo")

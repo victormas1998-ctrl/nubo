@@ -14,7 +14,7 @@ android {
         targetSdk = 35
         // cada compilación de GitHub sube el número de versión: así Android acepta la actualización
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
-        versionName = "2.13.0"
+        versionName = "2.14.0"
         // solo arquitecturas de móviles reales: APK mucho más ligero
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

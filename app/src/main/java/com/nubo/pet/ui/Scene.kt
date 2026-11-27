@@ -24,13 +24,13 @@ import kotlin.math.sin
 
 /** Fondo animado independiente, para que Nubo pueda pasear por encima. El suelo coincide con el de [Creature]. */
 @Composable
-fun SceneBackground(scene: Int, level: Int, modifier: Modifier = Modifier, tilt: () -> Float = { 0f }) {
+fun SceneBackground(scene: Int, level: Int, modifier: Modifier = Modifier, raining: Boolean = false, tilt: () -> Float = { 0f }) {
     val clock = rememberInfiniteTransition(label = "scene").animateFloat(0f, 600f, infiniteRepeatable(tween(600_000, easing = LinearEasing)), label = "t")
     // paralaje: al inclinar el móvil, el fondo se desplaza un poco al contrario que Nubo
     Canvas(modifier.graphicsLayer { scaleX = 1.08f; scaleY = 1.08f; translationX = -tilt() * size.width * 0.035f }) {
         val stage = when { level >= 6 -> 1f; level >= 3 -> 0.9f; else -> 0.78f }
         val r = size.minDimension * 0.30f * stage
-        drawScene(scene, java.time.LocalTime.now().hour, clock.value, center.y + r)
+        drawScene(scene, java.time.LocalTime.now().hour, clock.value, center.y + r, raining)
     }
 }
 
@@ -39,7 +39,7 @@ fun SceneBackground(scene: Int, level: Int, modifier: Modifier = Modifier, tilt:
  * 0 Cielo real (cambia con la hora: día, atardecer, noche con luna y estrellas), 1 Prado, 2 Playa, 3 Espacio, 4 Bosque, 5 Nieve.
  * [time] en segundos, para nubes, olas, estrellas que titilan, luciérnagas y copos.
  */
-fun DrawScope.drawScene(scene: Int, hour: Int, time: Float, groundY: Float) {
+fun DrawScope.drawScene(scene: Int, hour: Int, time: Float, groundY: Float, raining: Boolean = false) {
     val W = size.width; val H = size.height
     fun sky(vararg c: Long) = drawRect(Brush.verticalGradient(c.map { Color(it) }, 0f, groundY), size = size)
     fun hash(i: Int, k: Double) = abs((sin(i * k) * 43758.5453) % 1.0).toFloat()
@@ -69,6 +69,10 @@ fun DrawScope.drawScene(scene: Int, hour: Int, time: Float, groundY: Float) {
     val md = today.monthValue * 100 + today.dayOfMonth
     val night = hour >= 21 || hour < 6
     fun seasonal() {
+        if (raining && s in setOf(0, 1, 2, 4, 7)) for (i in 0 until 50) {   // llueve de verdad (según el último parte del tiempo)
+            val x = ((i * 0.137f + time * 0.07f) % 1f) * W; val y = ((i * 0.071f + time * 0.9f) % 1f) * groundY
+            drawLine(Color(0xAACFE8FF), Offset(x, y), Offset(x - 4f, y + 16f), 2f)
+        }
         if (s in setOf(0, 1, 4, 7) && (today.monthValue == 12 || today.monthValue <= 2)) for (i in 0 until 30) {   // nieve en invierno
             val x = ((i * 0.193f) % 1f) * W + sin(time * 0.8f + i) * 8f
             val y = ((i * 0.083f + time * 0.03f * (1 + i % 3) / 2f) % 1f) * groundY

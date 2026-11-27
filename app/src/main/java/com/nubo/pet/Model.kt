@@ -58,6 +58,10 @@ sealed interface PetAction {
     data class OpenApp(val name: String) : PetAction
     data class OpenSettings(val kind: String) : PetAction
     data class PlayMusic(val query: String) : PetAction
+    data object Weather : PetAction
+    data object PasteNote : PetAction
+    data object RandomLook : PetAction
+    data class ShareText(val text: String) : PetAction
 }
 
 data class Reply(
@@ -146,6 +150,9 @@ object Achievements {
         Triple("snacks", "Cazagalletas", "Atrapa 10 galletas en la pantalla"),
         Triple("sleep", "Dulces sueños", "Duerme una noche entera con Nubo"),
         Triple("teacher", "Maestro", "Responde 10 preguntas de Nubo"),
+        Triple("places5", "Trotamundos", "Guarda 5 sitios en el mapa"),
+        Triple("places15", "Explorador experto", "Guarda 15 sitios en el mapa"),
+        Triple("postcards", "Coleccionista", "Consigue 5 postales de escenarios"),
     )
 }
 

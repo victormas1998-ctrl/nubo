@@ -102,7 +102,7 @@ fun HomeScreen(vm: PetViewModel) {
                 Modifier.fillMaxWidth().weight(0.46f).padding(horizontal = 10.dp).clip(RoundedCornerShape(28.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                SceneBackground(vm.look.scene, vm.level, Modifier.fillMaxSize()) { vm.sensors.tiltX.floatValue }
+                SceneBackground(vm.look.scene, vm.level, Modifier.fillMaxSize(), vm.rainingNow) { vm.sensors.tiltX.floatValue }
                 WanderingNubo(vm, Modifier.fillMaxSize())
                 SpeechBubble(bubble, Modifier.align(Alignment.TopCenter).padding(10.dp))
                 if (vm.thinking) Surface(Modifier.align(Alignment.BottomCenter).padding(8.dp), shape = RoundedCornerShape(12.dp), color = Color.Black.copy(alpha = 0.35f)) {
@@ -299,7 +299,8 @@ private fun WanderingNubo(vm: PetViewModel, modifier: Modifier) {
             modifier = Modifier.fillMaxSize().onSizeChanged { widthPx = it.width.toFloat(); heightPx = it.height.toFloat() }.graphicsLayer {
                 translationX = x.value * widthPx * 0.3f
                 translationY = enter.value * heightPx * 0.75f
-                scaleX = (if (facingRight) -1f else 1f) * sink.value; scaleY = sink.value
+                val hs = vm.homeScale / 100f
+                scaleX = (if (facingRight) -1f else 1f) * sink.value * hs; scaleY = sink.value * hs
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.8f)
             },
             tiltX = { vm.sensors.tiltX.floatValue * (if (facingRight) -1f else 1f) }, tiltY = { vm.sensors.tiltY.floatValue },

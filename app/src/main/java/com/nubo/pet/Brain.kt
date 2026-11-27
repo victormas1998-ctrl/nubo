@@ -49,6 +49,9 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
     private val extras3 = Extras3(mem, rnd)
     /** Tanda 7: objetos por sitio, prestados, series, música, bienestar, utilidades y más juegos. */
     private val extras4 = Extras4(mem, rnd)
+    /** Tanda 10: el tiempo, país, recordatorios con fecha y diarios, objetivos, postales… */
+    private val extras5 = Extras5(mem, rnd)
+    fun pronunciation() = extras5.pronunciation()
     private var lastText: String? = null
     /** Fechas de otras personas que son hoy (para avisos). */
     fun todaysDates() = extras2.todaysDates()
@@ -291,7 +294,7 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         }
         reGreet.find(t)?.let {
             val n = mem.userName?.let { " $it" } ?: ""
-            val hi = (extras3.greetBack(t)?.let { "$it$n! 👋" } ?: pick("¡Hola$n! 👋", "¡Holaaa$n! Te estaba esperando 🥰", "¡Ey$n! ¿Qué tal todo?")) +
+            val hi = ((extras3.greetBack(t) ?: extras5.regionalHello())?.let { "$it$n! 👋" } ?: pick("¡Hola$n! 👋", "¡Holaaa$n! Te estaba esperando 🥰", "¡Ey$n! ¿Qué tal todo?")) +
                 (extras.holidayLine()?.let { "\n$it" } ?: "")
             dueFollowUp()?.let { return Reply("$hi\n$it", Mood.CURIOUS, 2) }
             return Reply(askCuriosity("$hi\n❓ Pregunta del día: ") ?: "$hi ¿Qué aprendemos hoy?", Mood.EXCITED)
@@ -518,6 +521,7 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
 
     private fun skills(inp: Input, ctx: Ctx): Reply? {
         val t = inp.t
+        extras5.skills(t, inp.raw, { m, i -> inp.g(m, i) })?.let { return it }
         extras3.skills(t, inp.raw, { m, i -> inp.g(m, i) }, ctx.level)?.let { r ->
             if (extras3.game != null) { game = null; extras.stop(); extras2.stop(); extras4.stop() }
             return r
@@ -757,6 +761,7 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         if (mem.likes.isNotEmpty()) opts += { "Estaba pensando en ${mem.likes.random(rnd)}… ¡ya entiendo por qué te gusta! 😄" to Mood.HAPPY }
         opts += { funFacts.random(rnd) to Mood.CURIOUS }
         opts += { extras2.compliment() to Mood.LOVE }
+        extras5.outdoorIdea(ctx.hour)?.let { s -> opts += { s to Mood.HAPPY } }
         extras3.idle(java.time.LocalDate.now())?.let { s -> repeat(2) { opts += { s to Mood.HAPPY } } }
         dueFollowUp(peek = true)?.let { opts.clear(); opts += { (dueFollowUp() ?: it) to Mood.CURIOUS } }
         ctx.watched.lastOrNull()?.let { w -> opts += { "Sigo pensando en «${w.take(50)}», lo que vimos juntos… ¿qué te pareció? 🍿" to Mood.CURIOUS } }

@@ -83,6 +83,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     var petAlpha by mutableIntStateOf(mem.counters["petAlpha"] ?: 100); private set
     var vacation by mutableStateOf(NuboJob.prefs(app).getBoolean("vacation", false)); private set
     var voiceShort by mutableStateOf(mem.count("voiceShort") == 1); private set
+    var homeScale by mutableIntStateOf(mem.counters["homeScale"] ?: 100); private set
     // ---- tanda 9: cuidados
     /** Suciedad 0..100: sube con el tiempo y al explorar; el baño la quita. */
     var dirt by mutableFloatStateOf((mem.counters["dirt"] ?: 0).toFloat()); private set
@@ -232,7 +233,10 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         if (voiceOn && foreground && !quiet && !sensors.faceDown) {   // boca abajo = silencio
             val h = LocalTime.now().hour
             val spoken = if (voiceShort && text.length > 140) text.split(Regex("(?<=[.!?…])\\s+")).first() else text
-            voice?.say(spoken, whisper = h >= 22 || h < 8)   // de noche, en susurros
+            val name = mem.userName; val pron = brain.pronunciation()
+            val said = if (name != null && pron != null) spoken.replace(name, pron) else spoken
+            val outfitPitch = when (look.outfit) { 4 -> 0.85f; 7 -> 0.9f; 9 -> 0.8f; 3 -> 1.15f; else -> 1f }   // astronauta, mago y dinosaurio más graves; saltarín más agudo
+            voice?.say(said, whisper = h >= 22 || h < 8, extraPitch = outfitPitch)   // de noche, en susurros
         }
     }
 
@@ -281,6 +285,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         if (f >= 1) unlock("first_fact"); if (f >= 10) unlock("ten_facts"); if (f >= 50) unlock("fifty_facts")
         if (mem.userName != null) unlock("name")
         if (mem.places.isNotEmpty()) unlock("first_place")
+        if (mem.places.size >= 5) unlock("places5"); if (mem.places.size >= 15) unlock("places15")
         if (mem.trail.size >= 300) unlock("explorer")
         if (mem.count("games") >= 10) unlock("gamer"); if (mem.count("wins") >= 5) unlock("winner")
         if (mem.count("feeds") >= 10) unlock("feed10"); if (mem.count("pets") >= 50) unlock("pet50")
@@ -380,6 +385,24 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
                 skipLeave = true
                 runCatching { ctx.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     .onFailure { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+            }
+            is PetAction.Weather -> fetchWeather()
+            is PetAction.ShareText -> {
+                skipLeave = true
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, a.text)
+                runCatching { ctx.startActivity(Intent.createChooser(send, "Compartir").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+            is PetAction.PasteNote -> {
+                val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                val txt = runCatching { cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString() }.getOrNull()?.trim()
+                if (txt.isNullOrEmpty()) say("📋 El portapapeles está vacío (o Android no me deja leerlo).", Mood.CURIOUS)
+                else { mem.notes += txt.take(300) to System.currentTimeMillis(); mem.inc("notesMade"); say("📋 Guardado en tus notas: «${txt.take(120)}»", Mood.HAPPY) }
+            }
+            is PetAction.RandomLook -> {
+                val lvl = level
+                fun pickIdx(l: List<Pair<String, Int>>) = l.indices.filter { l[it].second <= lvl }.random()
+                updateLook(look.copy(accessory = pickIdx(Unlocks.accessories), outfit = pickIdx(Unlocks.outfits)))
+                say("✨ ¿Qué tal estoy? Hoy voy de ${Unlocks.outfits[look.outfit].first.ifBlank { "calle" }} con ${Unlocks.accessories[look.accessory].first.lowercase()} 😎", Mood.EXCITED)
             }
             is PetAction.PlayMusic -> {
                 skipLeave = true
@@ -571,6 +594,49 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         fx.tryEmit(Fx.CONFETTI); checkAchievements(); save()
     }
     fun bestOf(name: String) = mem.count("best_$name")
+
+    // ---------------- el tiempo (internet + ubicación) ----------------
+    private fun fetchWeather() = viewModelScope.launch {
+        val l = tracker.current
+        if (l == null) { say("🛰️ Para saber el tiempo necesito tu ubicación: activa el GPS y dame permiso.", Mood.CURIOUS); return@launch }
+        val res = withContext(Dispatchers.IO) {
+            runCatching {
+                val url = java.net.URL("https://api.open-meteo.com/v1/forecast?latitude=${"%.3f".format(java.util.Locale.US, l.latitude)}&longitude=${"%.3f".format(java.util.Locale.US, l.longitude)}" +
+                    "&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1")
+                val con = (url.openConnection() as java.net.HttpURLConnection).apply { connectTimeout = 8000; readTimeout = 8000 }
+                try { org.json.JSONObject(con.inputStream.bufferedReader().readText()) } finally { con.disconnect() }
+            }.getOrNull()
+        }
+        if (res == null) { say("📵 No he podido mirar el tiempo (¿hay internet?).", Mood.SAD); return@launch }
+        val cur = res.optJSONObject("current"); val day = res.optJSONObject("daily")
+        val temp = cur?.optDouble("temperature_2m") ?: Double.NaN
+        val code = cur?.optInt("weather_code") ?: -1
+        val max = day?.optJSONArray("temperature_2m_max")?.optDouble(0) ?: Double.NaN
+        val min = day?.optJSONArray("temperature_2m_min")?.optDouble(0) ?: Double.NaN
+        val rain = day?.optJSONArray("precipitation_probability_max")?.optInt(0) ?: -1
+        val (emoji, desc) = when (code) {
+            0 -> "☀️" to "despejado"; 1, 2 -> "🌤️" to "algo nuboso"; 3 -> "☁️" to "nublado"; 45, 48 -> "🌫️" to "con niebla"
+            in 51..57 -> "🌦️" to "con llovizna"; in 61..67, in 80..82 -> "🌧️" to "lloviendo"; in 71..77, 85, 86 -> "❄️" to "nevando"; in 95..99 -> "⛈️" to "con tormenta"
+            else -> "🌡️" to "raro"
+        }
+        mem.counters["wxCode"] = code; mem.counters["wxAt"] = (System.currentTimeMillis() / 60_000).toInt()
+        val tip = when { code in 61..67 || code in 80..82 || rain >= 60 -> "¡Coge paraguas! ☂️"; code in 71..77 -> "¡Abrígate mucho! 🧣"
+            !max.isNaN() && max >= 30 -> "¡Bebe agua y busca sombra! 🥤"; !min.isNaN() && min <= 5 -> "Hace frío, ponte chaqueta 🧥"; else -> "¡Buen día para pasear! 🐾" }
+        say("$emoji Ahora ${if (!temp.isNaN()) "${temp.toInt()} °C" else ""}, $desc." +
+            (if (!max.isNaN()) " Hoy entre ${min.toInt()} y ${max.toInt()} °C" else "") + (if (rain >= 0) ", $rain % de lluvia." else ".") + " $tip", Mood.HAPPY)
+    }
+    /** ¿Está lloviendo según el último parte (de hace menos de 3 h)? Para el escenario. */
+    val rainingNow: Boolean get() = (System.currentTimeMillis() / 60_000).toInt() - mem.count("wxAt") < 180 && mem.count("wxCode").let { it in 51..67 || it in 80..82 || it in 95..99 }
+
+    fun changeHomeScale(v: Int) { homeScale = v; setCounter("homeScale", v) }
+
+    /** Comenta cuando enchufas el móvil (solo con la app abierta). */
+    private val powerReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: Intent) {
+            if (i.action == Intent.ACTION_POWER_CONNECTED) talkMaybe(listOf("🔌 ¡Ñam, energía! Gracias por enchufarme", "⚡ ¡Cargando pilas! Glu, glu", "🔋 Mmm, electricidad fresquita").random())
+        }
+    }
+    private var powerRegistered = false
 
     fun changeVoiceShort(v: Boolean) { voiceShort = v; setCounter("voiceShort", if (v) 1 else 0) }
     fun openTab(i: Int) { events.tryEmit(UiEvent.OpenTab(i)) }
@@ -769,6 +835,11 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateLook(l: Look) {
+        // 🖼️ postal nueva la primera vez que visita un escenario
+        if (l.scene != look.scene) Unlocks.scenes.getOrNull(l.scene)?.first?.let { sc ->
+            val pl = mem.list("postales")
+            if (sc !in pl && !sc.startsWith("🎲")) { pl += sc; messages += ChatMsg(true, "🖼️ ¡Nueva postal desde «$sc»! Llevas ${pl.size}. (Pregúntame «mis postales»)"); if (pl.size >= 5) unlock("postcards") }
+        }
         look = l; mem.look = l; save()
         // si ya está paseando por la pantalla, que se cambie de ropa también allí
         val ctx = getApplication<Application>()
@@ -884,10 +955,15 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         foreground = fg
         if (fg) {
             sensors.start(); sensors.setCompass(mapVisible); tracker.start(mapVisible)
+            if (!powerRegistered) runCatching {
+                androidx.core.content.ContextCompat.registerReceiver(getApplication(), powerReceiver, IntentFilter(Intent.ACTION_POWER_CONNECTED), androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+                powerRegistered = true
+            }
             if (voiceOn && voice == null) voice = Voice(getApplication(), mem.voicePreset, mem.voiceName)
             skipLeave = false; onReturningToApp(); checkStreak(); syncOverlay(); updateSleep(announce = true)
         } else {
             sensors.stop(); tracker.stop(); voice?.stop()
+            if (powerRegistered) { runCatching { getApplication<Application>().unregisterReceiver(powerReceiver) }; powerRegistered = false }
             viewModelScope.launch { delay(1500); NuboWidget.refresh(getApplication()) }
             if (nightSleep) runCatching { Tools.notifyAt(getApplication(), sleepUntil, "☀️ ¡Buenos días!", "${look.name} se ha despertado contigo. ¿Qué tal has dormido? 🦎") }
             save()

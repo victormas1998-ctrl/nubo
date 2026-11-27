@@ -89,6 +89,7 @@ fun MapScreen(vm: PetViewModel) {
                         when {
                             !vm.tracker.hasPermission() -> "Dame permiso de ubicación para explorar contigo 🛰️"
                             loc == null -> "Buscando señal GPS… sal a un sitio abierto 🛰️"
+                            target == null && loc.hasAltitude() -> "Elige un destino abajo o dime «llévame a …» 🐾 · ⛰️ altitud ${loc.altitude.toInt()} m"
                             target == null -> "Elige un destino abajo o dime «llévame a …» en el chat 🐾"
                             else -> ""
                         },

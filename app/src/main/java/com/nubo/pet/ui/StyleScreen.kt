@@ -121,6 +121,8 @@ fun StyleScreen(vm: PetViewModel) {
                     }
                     Switch(checked = vm.wander, onCheckedChange = { vm.changeWander(it) })
                 }
+                Text("Tamaño de ${look.name} en casa: ${vm.homeScale} %", fontWeight = FontWeight.Bold)
+                androidx.compose.material3.Slider(value = vm.homeScale.toFloat(), onValueChange = { vm.changeHomeScale(it.toInt()) }, valueRange = 70f..130f, steps = 5)
                 Text("Tamaño de letra del chat", fontWeight = FontWeight.Bold)
                 Segmented(listOf("A pequeña", "A normal", "A grande"), vm.chatFont) { vm.changeChatFont(it) }
                 ToggleRow("🐢 Animaciones reducidas", "Menos movimiento, por si te marea: no corretea ni da volteretas", vm.reduceMotion) { vm.changeReduceMotion(it) }
@@ -365,6 +367,11 @@ private fun AutonomyCard(vm: PetViewModel) {
                 Switch(checked = vm.autoNotes, onCheckedChange = { vm.changeAutoNotes(it) })
             }
             ToggleRow("🏖️ Modo vacaciones", "Solo te avisa de cumpleaños: nada de rutinas, rachas ni visitas", vm.vacation) { vm.changeVacation(it) }
+            val jp = com.nubo.pet.NuboJob.prefs(androidx.compose.ui.platform.LocalContext.current)
+            jp.getString("lastAction", null)?.let { a ->
+                val mins = (System.currentTimeMillis() - jp.getLong("lastActionAt", 0L)) / 60_000
+                Text("🕐 Lo último que hizo por su cuenta: $a (hace ${if (mins < 60) "$mins min" else "${mins / 60} h"})", style = MaterialTheme.typography.bodySmall)
+            }
             Text("Nunca te molesta mientras duermes ni con «No molestar». Al reiniciar el móvil se reactiva solo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
         }
     }
