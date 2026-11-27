@@ -57,7 +57,7 @@ class Memory(private val file: File) {
 
     fun load() {
         if (!file.exists()) return
-        runCatching {
+        val ok = runCatching {
             val o = JSONObject(file.readText())
             o.optJSONObject("look")?.let {
                 look = Look(
@@ -109,7 +109,9 @@ class Memory(private val file: File) {
             o.optJSONArray("chat")?.let { a ->
                 for (i in 0 until a.length()) a.getJSONArray(i).let { chat += ChatMsg(it.getBoolean(0), it.getString(1), it.getLong(2)) }
             }
-        }
+        }.isSuccess
+        // si el archivo estaba dañado, se guarda una copia antes de que el próximo guardado lo sobrescriba
+        if (!ok) runCatching { file.copyTo(File(file.path + ".danado-${System.currentTimeMillis()}"), overwrite = true) }
     }
 
     /** Serializa en el hilo actual (rápido); escribir el texto devuelto con [write]. */
@@ -144,7 +146,7 @@ class Memory(private val file: File) {
         return o.toString()
     }
 
-    fun write(json: String) {
+    @Synchronized fun write(json: String) {
         val tmp = File(file.path + ".tmp")
         tmp.writeText(json)
         if (!tmp.renameTo(file)) { file.writeText(json); tmp.delete() }

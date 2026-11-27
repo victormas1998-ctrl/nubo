@@ -42,6 +42,7 @@
     </queries>
 
     <application
+        android:name=".NuboApp"
         android:allowBackup="true"
         android:label="Nubo"
         android:icon="@mipmap/ic_launcher"

@@ -92,10 +92,12 @@ class NuboJob : JobService() {
 
             // 🦎 visita por sorpresa a tu pantalla
             if (!quiet && p.getBoolean("visits", true) && Settings.canDrawOverlays(ctx)) {
-                val active = p.getString("activeHours", "")!!.split(",").mapNotNull { it.toIntOrNull() }.toSet()
+                val active = p.getString("activeHours", "").orEmpty().split(",").mapNotNull { it.toIntOrNull() }.toSet()
                 val goodHour = if (active.size >= 3) t.hour in active else t.hour in 10..21
                 val lastVisit = p.getLong("lastVisit", 0)
-                val overlayRunning = !OverlayService.prefs(ctx).getBoolean("stopped", true)
+                // «está paseando» solo si además dio señales de vida hace poco (si Android lo cerró, el ajuste se queda mal)
+                val op = OverlayService.prefs(ctx)
+                val overlayRunning = !op.getBoolean("stopped", true) && now - op.getLong("alive", 0L) < 3 * 60_000L
                 val freq = p.getInt("visitMin", 90)
                 if (goodHour && !overlayRunning && now - lastVisit > freq * 60_000L && Random.nextFloat() < 0.6f && Explorer.onHomeScreen(ctx) != false) {
                     p.edit().putLong("lastVisit", now).apply()

@@ -514,9 +514,13 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Al volver a la app: si salió solo, vuelve a «entrar». */
     private fun onReturningToApp() {
-        if (!autoStarted) return
-        autoStarted = false
         val ctx = getApplication<Application>()
+        val op = OverlayService.prefs(ctx)
+        // también si salió de visita sorpresa o si la app se reabrió desde cero: no puede haber dos Nubos a la vez
+        val outside = !op.getBoolean("stopped", true) && System.currentTimeMillis() - op.getLong("alive", 0L) < 3 * 60_000L
+        if (!autoStarted && !(outside && !overlayOn)) return
+        autoStarted = false
+        op.edit().putBoolean("stopped", true).apply()
         runCatching { ctx.stopService(Intent(ctx, OverlayService::class.java)) }
         talkMaybe(listOf("¡Ya estoy de vuelta en casa! 🏠", "¡Qué paseo más chulo por tu pantalla! 🐾", "¡Hola otra vez! Estaba fuera curioseando 👀").random())
     }
@@ -791,7 +795,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         save()
     }
 
-    override fun onCleared() { save(); llm.close(); voice?.shutdown(); if (torchOn) Tools.torch(getApplication(), false) }
+    override fun onCleared() { saveNow(); llm.close()  /* save() usaría viewModelScope, que aquí ya está cancelado */; voice?.shutdown(); if (torchOn) Tools.torch(getApplication(), false) }
 
     companion object {
         const val MAPS_PKG = "com.google.android.apps.maps"

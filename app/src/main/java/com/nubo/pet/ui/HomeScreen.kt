@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import com.nubo.pet.PetViewModel
 import com.nubo.pet.xpForLevel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -253,7 +254,9 @@ private fun WanderingNubo(vm: PetViewModel, modifier: Modifier) {
             if (abs(target - x.value) < 0.15f) continue
             facingRight = target > x.value
             walking = true
-            x.animateTo(target, tween((abs(target - x.value) * 2800).toInt().coerceAtLeast(400), easing = LinearEasing))
+            // si el portal lo teletransporta a mitad de camino, se cancela este paseo: no debe parar el bucle entero
+            try { x.animateTo(target, tween((abs(target - x.value) * 2800).toInt().coerceAtLeast(400), easing = LinearEasing)) }
+            catch (e: kotlinx.coroutines.CancellationException) { if (!kotlinx.coroutines.currentCoroutineContext().isActive) throw e }
             walking = false
         }
     }
@@ -266,7 +269,7 @@ private fun WanderingNubo(vm: PetViewModel, modifier: Modifier) {
         if (!vm.look.portalGun) return@LaunchedEffect
         while (true) {
             delay(Random.nextLong(35_000, 80_000))
-            if (vm.thinking || vm.sleeping || vm.nightSleep || vm.typing) continue
+            if (vm.thinking || vm.sleeping || vm.nightSleep || vm.typing || toy != 0 || walking) continue
             gadget = true; delay(700)
             launch { while (gadget || portal.value > 0f) { spin += 9f; delay(16) } }
             portal.animateTo(1f, tween(350)); sink.animateTo(0f, tween(380)); portal.animateTo(0f, tween(250))

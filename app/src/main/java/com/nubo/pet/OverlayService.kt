@@ -105,6 +105,8 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     private var busy: Job? = null
     private var bubbleJob: Job? = null
 
+    /** Aleatorio en [a, b) que no falla si el hueco es demasiado pequeño (p. ej. con el móvil en horizontal). */
+    private fun rnd(a: Int, b: Int) = if (b <= a) a else Random.nextInt(a, b)
     private val dens get() = resources.displayMetrics.density
     private fun dp(v: Int) = (v * dens).toInt()
     private val screenW get() = resources.displayMetrics.widthPixels
@@ -116,13 +118,14 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (petView == null) { stopSelf(); return START_NOT_STICKY }  // no pudo ponerse en pantalla
         when (intent?.action) {
             ACTION_STOP -> { prefs(this).edit().putBoolean("stopped", true).apply(); stopSelf() }
             // visita por sorpresa: viene un rato y se marcha solo
             ACTION_VISIT -> { reloadLook(); if (visitUntil == 0L) visitUntil = System.currentTimeMillis() + Random.nextLong(70_000, 160_000) }
             else -> { reloadLook(); visitUntil = 0L }  // paseo normal: se queda
         }
-        return START_STICKY
+        return START_NOT_STICKY   // si Android lo cierra, no reaparece por sorpresa
     }
 
     override fun onCreate() {
@@ -131,12 +134,15 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         registry.currentState = Lifecycle.State.CREATED
         reloadLook()
         Tools.ensureChannel(this)
-        ServiceCompat.startForeground(this, 77, notification(),
-            if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
-
         wm = getSystemService(WindowManager::class.java)
         petParams = params(petW, petH).apply { x = screenW - petW - dp(12); y = groundY }
-        petView = compose { PetContent() }.also { wm.addView(it, petParams) }
+        val ok = runCatching {
+            ServiceCompat.startForeground(this, 77, notification(),
+                if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
+            check(android.provider.Settings.canDrawOverlays(this)) { "sin permiso de superposición" }
+            petView = compose { PetContent() }.also { wm.addView(it, petParams) }
+        }.isSuccess
+        if (!ok) { prefs(this).edit().putBoolean("stopped", true).apply(); stopSelf(); return }
         registry.currentState = Lifecycle.State.RESUMED
         entrance()
         scope.launch { life() }
@@ -146,6 +152,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     override fun onDestroy() {
         registry.currentState = Lifecycle.State.DESTROYED
         scope.cancel()
+        prefs(this).edit().putLong("alive", 0L).apply()
         runCatching { petView?.let { wm.removeView(it) } }
         runCatching { snackView?.let { wm.removeView(it) } }
         tempViews.toList().forEach { removeTemp(it) }
@@ -158,7 +165,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         Box(
             Modifier.fillMaxSize().pointerInput(Unit) {
                 detectDragGestures(
-                    onDragStart = { dragging = true; busy?.cancel(); walking = false; thread = 0f; mood = Mood.DIZZY },
+                    onDragStart = { dragging = true; busy?.cancel(); walking = false; resetVisuals(); mood = Mood.DIZZY },
                     onDragEnd = { dragging = false; fall() },
                     onDragCancel = { dragging = false; fall() },
                 ) { change, d ->
@@ -229,8 +236,9 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         var nextSnack = System.currentTimeMillis() + 15_000
         while (true) {
             delay(Random.nextLong(3500, 8000))
+            prefs(this).edit().putLong("alive", System.currentTimeMillis()).apply()   // latido: «sigo en pantalla»
             if (visitUntil > 0L && System.currentTimeMillis() > visitUntil && !dragging) { leaveVisit(); continue }
-            if (visitUntil == -1L) continue
+            if (visitUntil == -1L) { if (busy?.isActive != true && !dragging) leaveVisit(); continue }  // la despedida se interrumpió: otra vez
             if (dragging || busy?.isActive == true) continue
             val nm = getSystemService(android.app.NotificationManager::class.java)
             if (nm.currentInterruptionFilter > android.app.NotificationManager.INTERRUPTION_FILTER_ALL) { mood = Mood.SLEEPY; continue }
@@ -245,7 +253,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             // modo explorador: abre una de las apps que elegiste (solo si estás en la pantalla de inicio)
             if (tryExplore(now)) continue
             when (Random.nextInt(14)) {
-                in 0..3 -> walkTo(Random.nextInt(0, screenW - petW))
+                in 0..3 -> walkTo(rnd(0, screenW - petW))
                 4, 5 -> climbTour()
                 10 -> zoomies()
                 11 -> screenBall()
@@ -298,6 +306,28 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     private val easeOut: (Float) -> Float = { 1 - (1 - it) * (1 - it) }
     private val overshoot: (Float) -> Float = { t -> val c = 1.7f; 1 + (c + 1) * (t - 1) * (t - 1) * (t - 1) + c * (t - 1) * (t - 1) }
 
+    /** Deja el aspecto normal: visible, sin portal, sin hilo, sin lanzaportales. */
+    private fun resetVisuals() { appearScale = 1f; portal = 0f; thread = 0f; gadget = false }
+
+    /** Si una acción se interrumpió en una pared, en el techo o en el aire, vuelve al suelo antes de seguir. */
+    private suspend fun ensureGround() {
+        if (rotationDeg == 0f && petParams.y == groundY) return
+        val r0 = rotationDeg; val y0 = petParams.y; val x0 = petParams.x
+        val tx = x0.coerceIn(0, maxOf(0, screenW - petW))
+        tween(260, easeOut) { t -> rotationDeg = r0 * (1 - t); petParams.y = (y0 + (groundY - y0) * t).toInt(); petParams.x = (x0 + (tx - x0) * t).toInt(); update() }
+        rotationDeg = 0f
+    }
+
+    /** Lanza una acción cancelando la anterior, siempre desde un estado limpio. */
+    private fun action(needsGround: Boolean = true, block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) {
+        busy?.cancel()
+        resetVisuals()
+        busy = scope.launch {
+            if (needsGround) ensureGround()
+            block()
+        }
+    }
+
     private suspend fun moveTo(tx: Int, ty: Int, speedDp: Int = 75, ease: (Float) -> Float = { it }) {
         val sx = petParams.x; val sy = petParams.y
         val dist = kotlin.math.hypot((tx - sx).toFloat(), (ty - sy).toFloat())
@@ -313,19 +343,18 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
     /** Entrada al aparecer en la pantalla: una de cuatro, al azar. */
     private fun entrance() {
-        busy?.cancel()
-        busy = scope.launch {
-            if (Random.nextInt(5) == 4) { cornerPeelInline(); appearScale = 1f; return@launch }
+        action(needsGround = false) {
+            if (Random.nextInt(5) == 4) { cornerPeelInline(); appearScale = 1f; return@action }
             when (Random.nextInt(4)) {
                 0 -> { // trepa desde el borde de abajo: se asoma, mira y salta
-                    petParams.x = Random.nextInt(dp(10), screenW - petW - dp(10)); petParams.y = screenH; update()
+                    petParams.x = rnd(dp(10), screenW - petW - dp(10)); petParams.y = screenH; update()
                     moveTo(petParams.x, groundY + dp(70), 110, easeOut)
                     say("👀 ¿Hay alguien?", Mood.CURIOUS); delay(900)
                     tween(420, overshoot) { t -> petParams.y = (groundY + dp(70) - (dp(70) + dp(45)) * t).toInt(); update() }
                     say("¡Hop! ¡Ya estoy aquí! 🦎", Mood.EXCITED); fall()
                 }
                 1 -> { // baja colgado de un hilo desde arriba y se suelta
-                    petParams.x = Random.nextInt(dp(10), screenW - petW - dp(10)); petParams.y = -petH; update()
+                    petParams.x = rnd(dp(10), screenW - petW - dp(10)); petParams.y = -petH; update()
                     thread = 1f; rotationDeg = 0f
                     moveTo(petParams.x, (screenH * 0.3f).toInt(), 90, easeOut)
                     say("¡Holaaa desde arriba! 🕸️", Mood.EXCITED)
@@ -333,7 +362,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                     delay(400); thread = 0f; say("¡Me suelto! 😆", Mood.EXCITED); fall()
                 }
                 2 -> { // sale de un portal de agua
-                    petParams.x = Random.nextInt(dp(10), screenW - petW - dp(10)); petParams.y = groundY; update()
+                    petParams.x = rnd(dp(10), screenW - petW - dp(10)); petParams.y = groundY; update()
                     appearScale = 0f
                     tween(380, easeOut) { t -> portal = t }
                     tween(520, overshoot) { t -> appearScale = t.coerceAtLeast(0f) }
@@ -341,7 +370,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                     tween(380) { t -> portal = 1 - t }
                 }
                 else -> { // salpicón: la pantalla «se mueve» con ondas y salta desde abajo
-                    petParams.x = Random.nextInt(dp(10), screenW - petW - dp(10)); petParams.y = screenH; update()
+                    petParams.x = rnd(dp(10), screenW - petW - dp(10)); petParams.y = screenH; update()
                     ripple(petParams.x + petW / 2, groundY + dp(150))
                     delay(250)
                     tween(520, easeOut) { t -> petParams.y = (screenH + (groundY - dp(90) - screenH) * t).toInt(); update() }
@@ -366,10 +395,9 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     // ------------------------------------------------------------ jugar solo por la pantalla
     /** ¡Ataque de energía! Corre de lado a lado a toda velocidad. */
     private fun zoomies() {
-        busy?.cancel()
-        busy = scope.launch {
+        action {
             rotationDeg = 0f; say(listOf("¡¡ZOOMIES!! 💨", "¡No puedo parar! 🌀", "¡Correeeer! 🏃").random(), Mood.EXCITED)
-            repeat(Random.nextInt(3, 6)) { k ->
+            repeat(rnd(3, 6)) { k ->
                 val tx = if (k % 2 == 0) screenW - petW else 0
                 facingRight = tx > petParams.x; walking = true
                 moveTo(tx, groundY, 320)
@@ -381,18 +409,17 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     /** Saca una pelota que rebota por TODA la pantalla y va a por ella. ¡Tú también puedes chutarla tocándola! */
     private var ballTapped = false
     private fun screenBall() {
-        busy?.cancel()
-        busy = scope.launch {
+        action {
             rotationDeg = 0f
             val size = dp(56)
-            val bp = params(size, size).apply { x = Random.nextInt(0, screenW - size); y = -size }
+            val bp = params(size, size).apply { x = rnd(0, screenW - size); y = -size }
             ballTapped = false
             val ballView = compose {
                 Canvas(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { ballTapped = true } }) {
                     drawToyBall(this.size.width / 2f, this.size.height, this.size.minDimension * 1.6f, 0f, bp.x / 300f)
                 }
             }
-            if (!addTemp(ballView, bp)) return@launch
+            if (!addTemp(ballView, bp)) return@action
             try {
                 say("¡Pelota! ⚽ (¡tócala para chutar tú!)", Mood.EXCITED)
                 val floor = groundY + dp(154) - size   // a la altura de los pies de Nubo
@@ -445,7 +472,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     // ------------------------------------------------------------ «mover» la pantalla
     /** Dobla una esquina de la pantalla como una página: detrás hay agua, y Nubo sale (o se mete) por ahí. */
     private fun cornerPeel(appear: Boolean) {
-        busy?.cancel(); busy = scope.launch { cornerPeelInline() }
+        action { cornerPeelInline() }
     }
 
     private suspend fun cornerPeelInline() {
@@ -513,9 +540,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     /** Fin de la visita: se despide, se mete en un portal y desaparece. */
     private fun leaveVisit() {
         visitUntil = -1L
-        busy?.cancel()
-        busy = scope.launch {
-            rotationDeg = 0f
+        action {
             say(listOf("¡Me vuelvo a casa! 👋 Ábreme cuando quieras", "¡Qué buena visita! Hasta luego 🦎", "Me voy a nadar un rato 🫧 ¡Chao!").random(), Mood.HAPPY)
             delay(1800)
             tween(350, easeOut) { portal = it }
@@ -528,15 +553,13 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     private fun tryExplore(now: Long): Boolean {
         val pr = prefs(this)
         if (!pr.getBoolean("explorer", false)) return false
-        val apps = pr.getString("explorerApps", "")!!.split(",").filter { it.isNotBlank() }
+        val apps = pr.getString("explorerApps", "").orEmpty().split(",").filter { it.isNotBlank() }
         if (apps.isEmpty() || now - lastExplore < pr.getInt("explorerMin", 20) * 60_000L || watching != null) return false
         if (Explorer.onHomeScreen(this) != true) return false   // solo si estás en la pantalla de inicio
         if (Random.nextFloat() > 0.35f) return false
         lastExplore = now
         val pkg = apps.random(); val label = Explorer.label(this, pkg)
-        busy?.cancel()
-        busy = scope.launch {
-            rotationDeg = 0f
+        action {
             say("👀 ¿Qué habrá en $label? ¡Voy a curiosear!", Mood.CURIOUS)
             walking = true; facingRight = true; moveTo(screenW - petW, groundY, 140); walking = false
             delay(400)
@@ -551,9 +574,8 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
     /** Lanzaportales: dispara al suelo, se mete en el portal y sale por otro en otra parte de la pantalla. */
     private fun portalJump() {
-        busy?.cancel()
-        busy = scope.launch {
-            rotationDeg = 0f; gadget = true
+        action {
+            gadget = true
             say(listOf("¡Pium! 🫧", "¡Lanzaportales activado! ✨", "¡Nos vemos al otro lado!").random(), Mood.EXCITED)
             delay(700)
             tween(350, easeOut) { portal = it }
@@ -561,8 +583,8 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             tween(250) { portal = 1 - it }
             gadget = false
             val high = Random.nextBoolean()
-            petParams.x = Random.nextInt(dp(10), screenW - petW - dp(10))
-            petParams.y = if (high) dp(80) + Random.nextInt(0, (screenH * 0.4f).toInt()) else groundY
+            petParams.x = rnd(dp(10), screenW - petW - dp(10))
+            petParams.y = if (high) dp(80) + rnd(0, (screenH * 0.4f).toInt()) else groundY
             update(); delay(300)
             tween(300, easeOut) { portal = it }
             tween(480, overshoot) { appearScale = it.coerceAtLeast(0f) }
@@ -575,8 +597,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
     /** Trepa por la pared, a veces cruza el techo boca abajo y se deja caer. */
     private fun climbTour() {
-        busy?.cancel()
-        busy = scope.launch {
+        action {
             val right = Random.nextBoolean()
             val cornerX = if (right) screenW - petW else 0
             val wallX = if (right) screenW - dp(125) else -dp(15)
@@ -587,14 +608,14 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             say(listOf("¡A escalar! 🧗", "¿Qué habrá ahí arriba? 👀", "¡Modo lagartija! 🦎").random(), Mood.EXCITED)
             turnTo(wallDeg, wallX, groundY - dp(50))
             walking = true
-            val topY = dp(70) + Random.nextInt(0, (screenH * 0.25f).toInt())
+            val topY = dp(70) + rnd(0, (screenH * 0.25f).toInt())
             moveTo(wallX, topY, 60)
             walking = false
             if (Random.nextBoolean()) {
                 // al techo, boca abajo
                 turnTo(180f, if (right) screenW - petW - dp(20) else dp(20), -dp(20))
                 walking = true; facingRight = !right
-                moveTo(Random.nextInt(dp(20), screenW - petW - dp(20)), -dp(20), 55)
+                moveTo(rnd(dp(20), screenW - petW - dp(20)), -dp(20), 55)
                 walking = false
                 say(listOf("¡Estoy boca abajo! 🙃", "¡Mira, sin manos! 😎").random(), Mood.EXCITED); delay(1200)
                 say("¡Me suelto! 😆", Mood.EXCITED)
@@ -608,8 +629,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     }
 
     private fun walkTo(targetX: Int, then: (() -> Unit)? = null) {
-        busy?.cancel()
-        busy = scope.launch {
+        action {
             facingRight = targetX > petParams.x
             walking = true; mood = Mood.HAPPY
             val speed = dp(70) // px por segundo
@@ -626,6 +646,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
     private fun fall() {
         busy?.cancel()
+        appearScale = 1f; portal = 0f; gadget = false
         busy = scope.launch {
             var v = 0f
             val r0 = rotationDeg; thread = 0f
@@ -676,14 +697,15 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     // ------------------------------------------------------------ minijuego de galletas
     private fun spawnSnack() {
         val size = dp(56)
-        val p = params(size, size).apply { x = Random.nextInt(dp(16), screenW - size - dp(16)); y = Random.nextInt(dp(120), groundY) }
+        val p = params(size, size).apply { x = rnd(dp(16), screenW - size - dp(16)); y = rnd(dp(120), groundY) }
         val snack = listOf("🍪", "🍓", "🍩", "🧁", "🍎").random()
         snackParams = p
         snackView = compose {
             Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { eatSnack() } }, contentAlignment = Alignment.Center) {
                 Text(snack, fontSize = 34.sp)
             }
-        }.also { wm.addView(it, p) }
+        }
+        if (runCatching { wm.addView(snackView, p) }.isFailure) { snackView = null; snackParams = null; return }
         say("¡Mira! ¡Comida! ¡Tócala! 😋", Mood.HUNGRY)
         scope.launch { delay(12_000); if (snackParams === p) { removeSnack(); say("Ooh… se fue 😢", Mood.SAD) } }
     }

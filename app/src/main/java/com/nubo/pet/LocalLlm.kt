@@ -40,24 +40,27 @@ class LocalLlm(private val ctx: Context) {
     val template: String get() = prefs.getString("template", "gemma") ?: "gemma"
     val modelName: String get() = prefs.getString("name", "Modelo importado") ?: "Modelo importado"
 
-    suspend fun load(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun load(): Boolean = mutex.withLock { withContext(Dispatchers.IO) {
         if (!modelFile.exists()) return@withContext false
         runCatching {
-            engine?.close()
+            engine?.close(); engine = null
             val opts = LlmInference.LlmInferenceOptions.builder()
                 .setModelPath(modelFile.absolutePath)
                 .setMaxTokens(768)
                 .build()
             engine = LlmInference.createFromOptions(ctx, opts)
         }.onFailure { engine = null }.isSuccess
-    }
+    } }
 
     suspend fun import(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        // se copia aparte y solo al terminar sustituye al modelo actual (que puede estar en uso)
+        val tmp = File(dir, "nubo_import.part")
         runCatching {
             ctx.contentResolver.openInputStream(uri)?.use { input ->
-                modelFile.outputStream().use { input.copyTo(it, 1 shl 16) }
+                tmp.outputStream().use { input.copyTo(it, 1 shl 16) }
             } ?: return@withContext false
-        }.onFailure { modelFile.delete(); return@withContext false }
+        }.onFailure { tmp.delete(); return@withContext false }
+        mutex.withLock { engine?.close(); engine = null; modelFile.delete(); if (!tmp.renameTo(modelFile)) { tmp.copyTo(modelFile, true); tmp.delete() } }
         val name = uri.lastPathSegment.orEmpty().lowercase()
         prefs.edit().putString("template", if ("qwen" in name || "deepseek" in name || "smol" in name) "chatml" else "gemma")
             .putString("name", "Modelo importado").apply()
@@ -101,8 +104,10 @@ class LocalLlm(private val ctx: Context) {
     suspend fun finishDownload(): Boolean {
         prefs.edit().remove("dl").apply()
         if (!partFile.exists() || partFile.length() < 50_000_000) return false
-        modelFile.delete()
-        if (!partFile.renameTo(modelFile)) return false
+        val moved = mutex.withLock {   // el modelo anterior puede estar pensando: se cierra antes de sustituirlo
+            engine?.close(); engine = null; modelFile.delete(); partFile.renameTo(modelFile)
+        }
+        if (!moved) return false
         prefs.edit().putString("template", prefs.getString("pendingTemplate", "chatml"))
             .putString("name", prefs.getString("pendingName", "Cerebro")).apply()
         return load()
@@ -118,12 +123,21 @@ class LocalLlm(private val ctx: Context) {
         "<|im_start|>system\n$system<|im_end|>\n<|im_start|>user\n$user<|im_end|>\n<|im_start|>assistant\n"
     else "<start_of_turn>user\n$system\n\n$user<end_of_turn>\n<start_of_turn>model\n"
 
+    @Volatile private var closeWhenDone = false
+
     suspend fun ask(prompt: String): String? = mutex.withLock {
-        withContext(Dispatchers.Default) {
-            runCatching { engine?.generateResponse(prompt)?.replace("<|im_end|>", "")?.replace("<end_of_turn>", "")?.trim() }.getOrNull()
+        try {
+            withContext(Dispatchers.Default) {
+                runCatching { engine?.generateResponse(prompt)?.replace("<|im_end|>", "")?.replace("<end_of_turn>", "")?.trim() }.getOrNull()
+            }
+        } finally {
+            if (closeWhenDone) { closeWhenDone = false; engine?.close(); engine = null }
         }
     }
 
-    fun remove() { engine?.close(); engine = null; modelFile.delete() }
-    fun close() { engine?.close(); engine = null }
+    /** Cerrar el modelo mientras está pensando lo rompería por dentro: si está ocupado, se cierra al acabar. */
+    fun close() {
+        if (mutex.tryLock()) { try { engine?.close(); engine = null } finally { mutex.unlock() } } else closeWhenDone = true
+    }
+    fun remove() { close(); modelFile.delete() }
 }

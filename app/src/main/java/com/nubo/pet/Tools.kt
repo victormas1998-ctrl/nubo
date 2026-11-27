@@ -103,9 +103,13 @@ object VoicePresets {
 class Voice(ctx: Context, private var preset: Int = 0, private var voiceName: String = "") : TextToSpeech.OnInitListener {
     private val tts = TextToSpeech(ctx.applicationContext, this)
     var ready = false; private set
+    private var pending: String? = null   // lo que quiso decir antes de que la voz estuviera lista
 
     override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) { tts.language = Locale("es", "ES"); ready = true; apply() }
+        if (status == TextToSpeech.SUCCESS) {
+            runCatching { tts.language = Locale("es", "ES") }; ready = true; apply()
+            pending?.let { pending = null; say(it) }
+        }
     }
 
     /** Voces en español instaladas: (id interno, nombre legible). */
@@ -120,14 +124,14 @@ class Voice(ctx: Context, private var preset: Int = 0, private var voiceName: St
 
     fun configure(preset: Int, voiceName: String) { this.preset = preset; this.voiceName = voiceName; if (ready) apply() }
 
-    private fun apply() {
+    private fun apply() = runCatching {
         val p = VoicePresets.all.getOrElse(preset) { VoicePresets.all[0] }
         tts.setPitch(p.second); tts.setSpeechRate(p.third)
         if (voiceName.isNotBlank()) tts.voices?.firstOrNull { it.name == voiceName }?.let { tts.voice = it }
     }
 
     fun say(text: String) {
-        if (!ready) return
+        if (!ready) { pending = text; return }
         val clean = text.replace(Regex("[\\p{So}\\p{Cn}\\uFE0F\\u200D]"), "").replace("•", ",").trim()
         tts.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "nubo")
     }

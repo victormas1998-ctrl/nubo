@@ -60,13 +60,8 @@ class MainActivity : ComponentActivity() {
     private val perms = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { vm.onPermissionsResult() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Informe de errores: si la app se cierra de golpe, se guarda qué pasó para enseñártelo al volver a abrirla
+        // el informe de errores lo guarda NuboApp; aquí solo se enseña
         val crashFile = java.io.File(filesDir, "crash.txt")
-        val previous = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { t, e ->
-            runCatching { crashFile.writeText("Nubo ${BuildConfigLite.version(this)} · Android ${Build.VERSION.RELEASE} · ${Build.MODEL}\n\n" + e.stackTraceToString().take(6000)) }
-            previous?.uncaughtException(t, e)
-        }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val wanted = buildList {
