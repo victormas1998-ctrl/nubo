@@ -107,6 +107,9 @@ class NuboJob : JobService() {
                 // 📊 resumen semanal: domingos por la tarde
                 if (!quiet && today.dayOfWeek == java.time.DayOfWeek.SUNDAY && minute in 19 * 60 until 21 * 60 && once("weekly", today.toString()))
                     Tools.notify(ctx, "📊 Tu semana con $name", "Racha de ${mem.streak} días 🔥 · ${mem.count("todoDone")} tareas hechas en total. Pregúntale «resumen de mi semana» 🦎")
+                // 💧 beber agua cada 2 horas (si lo pediste)
+                if (!quiet && mem.count("water") == 1 && t.hour in 10..20 && once("water", "$today-${t.hour / 2}"))
+                    Tools.notify(ctx, "💧 ¡Hora de beber agua!", "$name ya ha bebido (vive en el agua, es trampa). Ahora tú 🥤")
                 // 🥱 se aburre (más de 8 h sin verte, una vez al día)
                 if (!quiet && now - mem.lastSeen in 8 * 3_600_000L..24 * 3_600_000L && minute in 12 * 60 until 20 * 60 && once("bored", today.toString()))
                     Tools.notify(ctx, "🥱 $name se aburre…", listOf("¿Jugamos al ahorcado?", "Tengo un trabalenguas nuevo para ti 😝", "¿Me cuentas algo?").random())

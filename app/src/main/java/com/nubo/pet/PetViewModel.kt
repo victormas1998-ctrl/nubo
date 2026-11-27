@@ -188,6 +188,15 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
             wakeUp(grumpy = true)
         }
         lastInteraction = System.currentTimeMillis()
+        // 🔎 buscar en el chat (lo hace la app, que tiene todo el historial)
+        Regex("^busca(?:r)? en (?:el|nuestro|mi) chat (.+)$").find(norm(clean))?.let { m ->
+            val q = m.groupValues[1].trim()
+            val hits = messages.dropLast(1).filter { norm(it.text).contains(q) }.takeLast(5)
+            val f = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale("es", "ES"))
+            say(if (hits.isEmpty()) "🔎 No encuentro «$q» en nuestro chat." else "🔎 He encontrado ${hits.size}:\n" +
+                hits.joinToString("\n") { "• [${f.format(java.util.Date(it.time))}] ${if (it.fromPet) look.name else "Tú"}: ${it.text.take(90)}" }, Mood.CURIOUS)
+            save(); return
+        }
         val hour = LocalTime.now().hour
         if (hour in 0..4) unlock("night")
         learnActiveHour(hour)

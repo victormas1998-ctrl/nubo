@@ -255,6 +255,37 @@ fun main() = runBlocking {
     say("practicar la tabla del 3", "1/5")
     repeat(5) { say("3", null) }
     say("¡Hola!")
+    println("── Tanda 4 ──")
+    say("q tal estas", "")
+    say("cuando digo peque me refiero a Lucía", "Lucía")
+    say("¿cuándo es el cumple de peque?", "3 de mayo")
+    say("sé más payaso", "payaso")
+    say("modo normal", "yo")
+    say("sigue el cuento", "Capítulo 1")
+    say("sigue el cuento", "Capítulo 2")
+    say("¿qué has aprendido esta semana?", "")
+    say("¿cómo lo sabes?", "")
+    say("explícame 23 x 14", "322")
+    say("los lunes tengo inglés a las 5", "inglés")
+    say("el lunes tengo un examen", "suerte")
+    say("¿qué tengo el lunes?", "inglés")
+    say("tarjeta: capital de Italia = Roma", "Roma")
+    say("repasar tarjetas", "capital de Italia")
+    repeat(5) { say("roma", null) }
+    say("guarda este momento: hoy aprendí a patinar", "álbum")
+    say("mis recuerdos", "patinar")
+    say("receta de tortilla: patatas, huevos, cebolla y aceite a fuego lento", "guardada")
+    say("¿cómo se hace la tortilla?", "patatas")
+    say("¿cómo me he sentido este mes?", "Este mes")
+    say("nota de trabajo: enviar el informe", "trabajo")
+    say("notas de trabajo", "informe")
+    say("apunta que tengo que llamar a Pepe y recuérdamelo en 2 horas", "120 min", "Remind(minutes=120")
+    say("nuestra historia", "Nos conocemos")
+    say("recuérdame beber agua", "2 horas")
+    if (mem.count("water") != 1) { fails++; println("❌ agua") }
+    say("misiones", "Misiones de hoy")
+    say("holi", "Holiii")
+    say("JAJAJA", null)
     println("── Guardar y recargar la memoria ──")
     mem.inc("games", 3); mem.achievements += "first_fact"; mem.streak = 4
     mem.write(mem.snapshot())
@@ -270,7 +301,7 @@ fun main() = runBlocking {
         "contadores" to (mem.count("games") >= 3),
         "diario" to (mem.moodLog.size == 2),
         "racha" to (mem.streak == 4),
-        "notas" to (mem.notes.size == 1),
+        "notas" to (mem.notes.size == 3),
         "compra" to (mem.shopping.size == 2),
         "tareas" to (mem.todos.isEmpty() && mem.count("todoDone") == 2),
         "gratitud" to (mem.gratitude.size == 1),

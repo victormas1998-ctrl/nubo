@@ -45,12 +45,17 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
     private val extras = Extras(mem, rnd)
     /** Tanda 2: personas, fechas, hábitos, inglés, divisas, juegos de palabras… */
     private val extras2 = Extras2(mem, rnd)
+    /** Tanda 4: sinónimos, personalidad, cuentos, horario, tarjetas, recuerdos, recetas, misiones… */
+    private val extras3 = Extras3(mem, rnd)
     private var lastText: String? = null
     /** Fechas de otras personas que son hoy (para avisos). */
     fun todaysDates() = extras2.todaysDates()
 
-    suspend fun respond(raw: String, ctx: Ctx): Reply {
+    suspend fun respond(rawIn: String, ctx: Ctx): Reply {
+        val raw = extras3.preprocess(rawIn)
         val t0 = norm(raw)
+        val today = java.time.LocalDate.now()
+        extras3.onMessage(t0, lastText, today)
         msgCount++
         if (pending != null && msgCount - pendingMsg > 1) pending = null   // la pregunta ya caducó
         if (Regex("^(?:repite|repitelo|que has dicho|como dices|no te he oido|no te he entendido|perdona que|como)$").matches(t0) && lastText != null)
@@ -58,12 +63,20 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         val before = mem.facts.keys.toSet()
         var r = respondInner(raw, ctx)
         // lo último que aprendió (por si le dices «no, eso está mal»)
+        (mem.facts.keys - before).forEach { k -> extras3.logLearned(mem.facts[k]?.topic ?: k, today) }
         (mem.facts.keys - before).lastOrNull()?.let { extras2.lastLearned = it }
+        // de dónde salió la respuesta (para «¿cómo lo sabes?»)
+        when {
+            r.text.contains("Claude") -> extras3.lastSource = "claude"
+            r.text.contains("enciclopedia") || r.text.startsWith("📚") || r.text.startsWith("🤓") -> extras3.lastSource = "kn"
+            r.text.contains("enseñaste") || r.text.startsWith("¡Fácil!") || r.text.contains("¡Las tengo!") -> extras3.lastSource = "you"
+        }
+        if (r.mood != Mood.SAD && r.mood != Mood.DIZZY) r = r.copy(text = extras3.flavor(r.text, ctx.level))
         // mayúsculas a gritos: lo comenta de vez en cuando
         val letters = raw.filter { it.isLetter() }
         if (letters.length >= 10 && letters.all { it.isUpperCase() } && rnd.nextInt(3) == 0)
             r = r.copy(text = "¡Uy, cuántas mayúsculas! 😅 ¿Emoción o enfado? " + r.text)
-        extras2.lateNightNote(ctx.hour, java.time.LocalDate.now())?.let { r = r.copy(text = r.text + it) }
+        extras2.lateNightNote(ctx.hour, today)?.let { r = r.copy(text = r.text + it) }
         lastText = r.text
         return r
     }
@@ -206,12 +219,13 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         }
         Safety.check(t)?.let { pending = null; return it }
         countInterests(t)
-        if (extras2.game != null) extras2.play(t)?.let { return it }
+        if (extras3.game != null) extras3.play(t)?.let { return it }
+        else if (extras2.game != null) extras2.play(t)?.let { return it }
         else if (extras.game != null) extras.play(t)?.let { return it }
         else game?.let { g -> playGame(g, t, raw)?.let { return it } }
         val before = game
         skills(inp, ctx)?.let { r ->
-            if (game != null && game !== before) { extras.stop(); extras2.stop() }   // empezó un juego del cerebro: se acaban los demás
+            if (game != null && game !== before) { extras.stop(); extras2.stop(); extras3.stop() }   // empezó un juego del cerebro: se acaban los demás
             return r
         }
         Regex("^(?:preguntale a claude|pregunta a claude|claude|consulta a claude|busca en internet)(?: que| sobre| si)? (.+)$").find(t)?.let { m ->
@@ -270,7 +284,7 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         }
         reGreet.find(t)?.let {
             val n = mem.userName?.let { " $it" } ?: ""
-            val hi = pick("¡Hola$n! 👋", "¡Holaaa$n! Te estaba esperando 🥰", "¡Ey$n! ¿Qué tal todo?") +
+            val hi = (extras3.greetBack(t)?.let { "$it$n! 👋" } ?: pick("¡Hola$n! 👋", "¡Holaaa$n! Te estaba esperando 🥰", "¡Ey$n! ¿Qué tal todo?")) +
                 (extras.holidayLine()?.let { "\n$it" } ?: "")
             dueFollowUp()?.let { return Reply("$hi\n$it", Mood.CURIOUS, 2) }
             return Reply(askCuriosity("$hi\n❓ Pregunta del día: ") ?: "$hi ¿Qué aprendemos hoy?", Mood.EXCITED)
@@ -369,7 +383,8 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
             val pw = norm(p ?: "").split(' ').filter { it.length > 3 }.map { singular(it) }
             pw.none { w -> subj.split(' ').any { singular(it) == w } }
         } == true
-        if (p != null && !raw.contains('?') && !ownStatement) {
+        val laugh = Regex("^(?:(?:ja|je|ji|ha)+|xd+|lol|ok|vale|vaya|uy|ah|oh|jaja.*)$").matches(t)
+        if (p != null && !raw.contains('?') && !ownStatement && !laugh) {
             pending = null
             val label = curiosities.firstOrNull { it.first == p }?.second ?: pendingTopic ?: p
             val f = if (p.startsWith("tu ")) Fact(label, "es $raw") else Fact(label, raw.trim(), 1)
@@ -405,7 +420,8 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         }
         if (rnd.nextFloat() < 0.55f) askCuriosity("¡Ajá! Oye, una cosa… ")?.let { return Reply(it, Mood.CURIOUS, 1) }
         return Reply(pick("¡Qué interesante! Cuéntame más 👀", "Hmm, hmm… sí, sí, te escucho 🐾", "¡Anda! No lo sabía 😮",
-            "Me lo apunto en mi libretita mental 📝"), Mood.HAPPY, 1)
+            "Me lo apunto en mi libretita mental 📝", "Perdona, creo que no te he entendido del todo 🙈 ¿Me lo dices de otra forma?",
+            "Uy, eso se me escapa un poco 😅 ¿Me lo explicas como a un ajolote?"), Mood.HAPPY, 1)
     }
 
 
@@ -495,12 +511,16 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
 
     private fun skills(inp: Input, ctx: Ctx): Reply? {
         val t = inp.t
+        extras3.skills(t, inp.raw, { m, i -> inp.g(m, i) }, ctx.level)?.let { r ->
+            if (extras3.game != null) { game = null; extras.stop(); extras2.stop() }
+            return r
+        }
         extras.skills(t, inp.raw, { m, i -> inp.g(m, i) }, { reObjPut.containsMatchIn(it) || reObjIs.containsMatchIn(it) })?.let { r ->
-            if (extras.game != null) { game = null; extras2.stop() }
+            if (extras.game != null) { game = null; extras2.stop(); extras3.stop() }
             return r
         }
         extras2.skills(t, inp.raw, { m, i -> inp.g(m, i) })?.let { r ->
-            if (extras2.game != null) { game = null; extras.stop() }
+            if (extras2.game != null) { game = null; extras.stop(); extras3.stop() }
             return r
         }
         val tn = digits(t)
@@ -726,6 +746,7 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         if (mem.likes.isNotEmpty()) opts += { "Estaba pensando en ${mem.likes.random(rnd)}… ¡ya entiendo por qué te gusta! 😄" to Mood.HAPPY }
         opts += { funFacts.random(rnd) to Mood.CURIOUS }
         opts += { extras2.compliment() to Mood.LOVE }
+        extras3.idle(java.time.LocalDate.now())?.let { s -> repeat(2) { opts += { s to Mood.HAPPY } } }
         dueFollowUp(peek = true)?.let { opts.clear(); opts += { (dueFollowUp() ?: it) to Mood.CURIOUS } }
         ctx.watched.lastOrNull()?.let { w -> opts += { "Sigo pensando en «${w.take(50)}», lo que vimos juntos… ¿qué te pareció? 🍿" to Mood.CURIOUS } }
         if (knowledge.isNotEmpty()) opts += { "Estaba leyendo mi enciclopedia… ${knowledge.random(rnd).answer}" to Mood.CURIOUS }
