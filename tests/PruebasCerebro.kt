@@ -147,6 +147,57 @@ fun main() = runBlocking {
     println("── Pensamientos espontáneos ──")
     repeat(4) { println("   💭 " + brain.idleThought(ctx)) }
 
+    println("── Tanda 1: utilidades ──")
+    say("convierte 10 km a millas", "6,21 millas")
+    say("30 grados a fahrenheit", "86 °F")
+    say("2,5 kilos en libras", "5,51 libras")
+    say("¿Cuánto es el 20% de 80?", "es 16")
+    say("divide 60 entre 4 personas", "15 cada uno")
+    say("divide 100 entre 4 con propina del 10%", "27,5")
+    say("propina del 15% de 40", "Propina del 15 %: 6")
+    say("¿cuánto falta para Navidad?", "Navidad|HOY|Mañana")
+    say("¿cuánto falta para mi cumpleaños?", "tu cumpleaños")
+    say("¿qué día cae el 25 de diciembre de 2026?", "viernes")
+    say("tira 2 dados de 20", "2d20")
+    say("tira un dado", "Ha salido")
+    say("pomodoro", "25 minutos", "Timer(seconds=1500")
+    say("elige entre pizza, pasta o sushi", "pizza|pasta|sushi")
+    say("trabalenguas", "rápido")
+    say("refrán del día", "refrán de hoy")
+    say("cuéntame algo de ajolotes", "Xochimilco|regenerar")
+    say("ejercicio de respiración", "4-7-8")
+    println("── Tanda 1: memoria ──")
+    say("apunta que el código del garaje es el 4512", "Nota guardada")
+    say("apunta que he dejado el paraguas en el coche", null)
+    if (mem.notes.size != 1) { fails++; println("❌ un objeto se guardó como nota") }
+    say("¿qué apunté?", "garaje")
+    say("añade leche, huevos y pan a la lista de la compra", "leche, huevos, pan")
+    say("hay que comprar tomates", "tomates")
+    say("lista de la compra", "huevos")
+    say("quita los huevos de la lista", "Tachado: huevos")
+    say("ya he comprado el pan", "Tachado: pan")
+    if (mem.shopping != listOf("leche", "tomates")) { fails++; println("❌ lista: ${mem.shopping}") }
+    say("tengo que llamar al banco", "Tarea apuntada")
+    say("añade tarea: regar las plantas", "regar las plantas")
+    say("¿qué me queda por hacer?", "llamar al banco")
+    say("ya he llamado al banco", "Tachada «llamar al banco»")
+    say("ya he hecho lo de regar las plantas", "Tachada «regar las plantas»")
+    say("hoy agradezco el sol de la mañana", "gratitud")
+    say("resumen de mi semana", "Tu semana")
+    say("¡Feliz Navidad!", "Gracias")
+    println("── Tanda 1: juegos ──")
+    say("vamos a jugar al ahorcado", "Ahorcado")
+    say("la letra a", "Vidas|Completada")
+    say("me rindo", "palabra era")
+    say("tres en raya", "Tres en raya")
+    say("5", "Te toca|Empate|ganado|Gané")
+    say("para", "tablas")
+    say("piedra papel tijera lagarto spock", "Spock")
+    say("spock", "Empate|ganado|Gané")
+    say("para", "prosperidad")
+    say("verdad o mito", "¿Verdad o mito?")
+    say("verdad", "Correcto|Uy")
+    say("jugamos", "Ahorcado")
     println("── Guardar y recargar la memoria ──")
     mem.inc("games", 3); mem.achievements += "first_fact"; mem.streak = 4
     mem.write(mem.snapshot())
@@ -162,6 +213,10 @@ fun main() = runBlocking {
         "contadores" to (mem.count("games") >= 3),
         "diario" to (mem.moodLog.size == 2),
         "racha" to (mem.streak == 4),
+        "notas" to (mem.notes.size == 1),
+        "compra" to (mem.shopping.size == 2),
+        "tareas" to (mem.todos.isEmpty() && mem.count("todoDone") == 2),
+        "gratitud" to (mem.gratitude.size == 1),
     )
     checks.forEach { (n, ok) -> if (!ok) fails++; println("${if (ok) "✅" else "❌"} recarga: $n") }
     say("¿Dónde están las llaves?", "cajón")

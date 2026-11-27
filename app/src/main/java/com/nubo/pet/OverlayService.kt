@@ -204,7 +204,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                         scaleX = (if (facingRight) -1f else 1f) * appearScale; scaleY = appearScale
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, if (appearScale < 1f) 1f else 0.5f)
                     },
-                    onTap = { tap() }, onDoubleTap = { openApp() }, onLongPress = { goHome() },
+                    onTap = { tap() }, onDoubleTap = { doubleTap() }, onLongPress = { goHome() },
                 )
             }
         }
@@ -252,12 +252,13 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             if (snackView == null && now > nextSnack) { spawnSnack(); nextSnack = now + Random.nextLong(25_000, 60_000); continue }
             // modo explorador: abre una de las apps que elegiste (solo si estás en la pantalla de inicio)
             if (tryExplore(now)) continue
-            when (Random.nextInt(14)) {
+            when (Random.nextInt(15)) {
                 in 0..3 -> walkTo(rnd(0, screenW - petW))
                 4, 5 -> climbTour()
                 10 -> zoomies()
                 11 -> screenBall()
                 12 -> cornerPeel(appear = false)
+                13 -> peekaboo()
                 6 -> say(randomLine(), Mood.HAPPY)
                 7 -> if (look.portalGun) portalJump() else say(randomLine(), Mood.HAPPY)
                 8 -> { mood = Mood.SLEEPY; delay(4000); mood = Mood.HAPPY }
@@ -662,6 +663,40 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         }
     }
 
+    /** Doble toque: voltereta. Otro doble toque enseguida: abre la app. */
+    private var lastFlip = 0L
+    private fun doubleTap() {
+        val now = System.currentTimeMillis()
+        if (now - lastFlip < 4000) { lastFlip = 0L; openApp(); return }
+        lastFlip = now
+        action {
+            say(listOf("¡Voltereta! 🤸", "¡Mira qué salto! 🌀", "¡Wiii! 🤸").random() + " (otro doble toque y abro la app)", Mood.EXCITED)
+            val y0 = petParams.y
+            tween(700) { t -> rotationDeg = 360f * t; petParams.y = (y0 - dp(110) * 4 * t * (1 - t)).toInt(); update() }
+            rotationDeg = 0f; petParams.y = groundY; update()
+        }
+    }
+
+    /** Escondite: se mete tras el borde de la pantalla y asoma la cabeza. */
+    private fun peekaboo() = action {
+        val right = Random.nextBoolean()
+        facingRight = right; walking = true
+        moveTo(if (right) screenW - petW else 0, groundY)
+        val hidden = if (right) screenW - dp(6) else -petW + dp(6)
+        val peek = if (right) screenW - (petW * 0.55f).toInt() else -(petW * 0.45f).toInt()
+        moveTo(hidden, groundY, 160)
+        walking = false
+        delay(Random.nextLong(1500, 3500))
+        moveTo(peek, groundY, 130, easeOut)
+        say("👀 ¡Cucú!", Mood.CURIOUS); delay(1400)
+        moveTo(hidden, groundY, 220); delay(900)
+        moveTo(peek, groundY, 160, easeOut)
+        say(listOf("¡Te vi! 😆", "¡Escondite ganado! 🙈", "¿Me habías perdido? 😜").random(), Mood.EXCITED); delay(1000)
+        facingRight = !right; walking = true
+        moveTo(rnd(dp(20), screenW - petW - dp(20)), groundY, 90)
+        walking = false
+    }
+
     private fun tap() {
         mood = Mood.EXCITED
         say(listOf("¡Jijiji! 🤭", "¡Cosquillas!", "¡Hola! 👋", "¿Me has llamado? 😄").random(), Mood.EXCITED)
@@ -744,7 +779,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         return NotificationCompat.Builder(this, Tools.CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_nubo)
             .setContentTitle("${look.name} está paseando por tu pantalla 🐾")
-            .setContentText("Toca galletas para darle de comer. Mantén pulsado a ${look.name} para guardarlo.")
+            .setContentText("Toca galletas para darle de comer. Doble toque: voltereta. Mantén pulsado a ${look.name} para guardarlo.")
             .setContentIntent(open).setOngoing(true)
             .addAction(0, "Guardar a ${look.name}", stop)
             .build()

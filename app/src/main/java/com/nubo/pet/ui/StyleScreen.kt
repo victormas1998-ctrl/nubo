@@ -184,6 +184,14 @@ fun StyleScreen(vm: PetViewModel) {
                     OutlinedButton(onClick = { vm.internalNavigation(); exporter.launch("nubo-copia.json") }) { Text("💾 Exportar copia") }
                     OutlinedButton(onClick = { vm.internalNavigation(); importer.launch(arrayOf("application/json", "*/*")) }) { Text("📦 Importar") }
                 }
+                val shareCtx = androidx.compose.ui.platform.LocalContext.current
+                OutlinedButton(onClick = {
+                    vm.internalNavigation()
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(android.content.Intent.EXTRA_SUBJECT, "Mi chat con ${vm.look.name}")
+                        .putExtra(android.content.Intent.EXTRA_TEXT, vm.chatAsText())
+                    runCatching { shareCtx.startActivity(android.content.Intent.createChooser(send, "Compartir el chat")) }
+                }) { Text("💬 Compartir el chat como texto") }
                 TextButton(onClick = { confirmWipe = true }) { Text("Borrar memoria y empezar de cero", color = MaterialTheme.colorScheme.error) }
             }
         }

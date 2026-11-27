@@ -37,10 +37,12 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
     private var lastCat: String? = null
     private var pendingTopic: String? = null      // texto original de esa pregunta
     private val rnd = Random(System.nanoTime())
+    /** Habilidades y juegos extra (notas, compra, tareas, conversores, ahorcado, tres en raya…). */
+    private val extras = Extras(mem, rnd)
     private fun pick(vararg o: String) = o[rnd.nextInt(o.size)]
 
     /** Frase original con mayúsculas y tildes alineada palabra a palabra con la normalizada. */
-    private class Input(raw: String) {
+    private class Input(val raw: String) {
         val t = norm(raw)
         val words = raw.replace(PUNCT, " ").trim().split(Regex("\\s+"))
         fun g(m: MatchResult, i: Int, base: String = t): String {
@@ -97,6 +99,36 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         "¿Qué le dice un semáforo a otro? No me mires, que me estoy cambiando 🚦",
         "¿Por qué las focas miran hacia arriba? ¡Porque ahí están los focos! 🦭",
         "—Doctor, me siento como una cabra.\n—¿Desde cuándo?\n—Desde que era un chivito 🐐",
+        "¿Qué hace un ajolote en una fiesta? ¡Regenera el ambiente! 🦎🎉",
+        "¿Por qué los ajolotes no juegan al póker? Porque siempre se les ven las branquias 🃏",
+        "¿Qué dice un ajolote antes de un examen? ¡Branquias a la obra! 📚",
+        "¿Cómo se llama un ajolote mago? ¡Abracadajolote! 🪄",
+        "¿Qué le dijo el ajolote al pez? Tranqui, que yo me regenero 😎",
+        "¿Por qué el ajolote sonríe siempre? Porque nadie le ha contado los lunes 📅",
+        "¿Qué le dice un pez a su novia? Eres la perla de mi océano 🦪",
+        "¿Cuál es el pez más divertido? El pez payaso, que no para de hacer el ganso 🤡",
+        "¿Qué hace un pulpo en un banco? Sacar dinero con todas las manos 🐙",
+        "¿Por qué los peces no van al colegio? Porque ya están en un banco 🐟",
+        "—Mamá, ¿los peces duermen?\n—Sí, hijo, pero con un ojo abierto… y el otro también 👀",
+        "¿Qué le dice una ola a otra? ¡Nos vemos en la orilla! 🌊",
+        "¿Cuál es el animal más antiguo? La cebra, porque está en blanco y negro 🦓",
+        "¿Qué le dijo un techo a otro? Techo de menos 🏠",
+        "¿Qué le dice una impresora a otra? ¿Esa hoja es tuya o es impresión mía? 🖨️",
+        "¿Cuál es el colmo de un jardinero? Que su novia le deje plantado 🌱",
+        "¿Qué hace una vaca pensando? Leche concentrada 🐄",
+        "¿Por qué el tomate no toma té? Porque es tomate 🍅",
+        "¿Qué le dice un gusano a otro? Me voy a dar una vuelta a la manzana 🍎",
+        "¿Qué le dice el 0 al 8? Bonito cinturón 0️⃣",
+        "¿Cómo se dice pañuelo en japonés? Saka-moko 🤧",
+        "¿Cuál es el colmo de un electricista? Que su mujer se llame Luz y sus hijos le sigan la corriente 💡",
+        "¿Qué le dijo la luna al sol? Tan grande y no te dejan salir de noche 🌙",
+        "¿Por qué la escoba está feliz? Porque ha barrido en los exámenes 🧹",
+        "¿Qué hace un perro con un taladro? Taladrando 🐕",
+        "¿Cómo se queda un mago después de comer? Magordito 🎩",
+        "¿Qué le dice un cable a otro? Somos los intocables ⚡",
+        "¿Qué le dijo el pato a la pata? Vamos a empatarnos 🦆",
+        "¿Cuál es el café más rápido? El exprés ☕💨",
+        "¿Qué le dice un jardinero a otro? Disfrutemos mientras podamos 🌳",
     )
 
     private val funFacts = listOf(
@@ -146,8 +178,13 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         }
         Safety.check(t)?.let { pending = null; return it }
         countInterests(t)
-        game?.let { g -> playGame(g, t, raw)?.let { return it } }
-        skills(inp, ctx)?.let { return it }
+        if (extras.game != null) extras.play(t)?.let { return it }
+        else game?.let { g -> playGame(g, t, raw)?.let { return it } }
+        val before = game
+        skills(inp, ctx)?.let { r ->
+            if (game != null && game !== before) extras.stop()   // empezó un juego del cerebro: se acaba el de extras
+            return r
+        }
         Regex("^(?:preguntale a claude|pregunta a claude|claude|consulta a claude|busca en internet)(?: que| sobre| si)? (.+)$").find(t)?.let { m ->
             val q = inp.g(m, 1)
             return viaClaude(q, ctx) ?: Reply("No puedo hablar con Claude ahora 📵 Necesito internet y una clave de API (en «Estilo» → «Ayuda de Claude»).", Mood.SAD, 0)
@@ -204,7 +241,8 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         }
         reGreet.find(t)?.let {
             val n = mem.userName?.let { " $it" } ?: ""
-            val hi = pick("¡Hola$n! 👋", "¡Holaaa$n! Te estaba esperando 🥰", "¡Ey$n! ¿Qué tal todo?")
+            val hi = pick("¡Hola$n! 👋", "¡Holaaa$n! Te estaba esperando 🥰", "¡Ey$n! ¿Qué tal todo?") +
+                (extras.holidayLine()?.let { "\n$it" } ?: "")
             dueFollowUp()?.let { return Reply("$hi\n$it", Mood.CURIOUS, 2) }
             return Reply(askCuriosity("$hi\n❓ Pregunta del día: ") ?: "$hi ¿Qué aprendemos hoy?", Mood.EXCITED)
         }
@@ -428,6 +466,10 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
 
     private fun skills(inp: Input, ctx: Ctx): Reply? {
         val t = inp.t
+        extras.skills(t, inp.raw, { m, i -> inp.g(m, i) }, { reObjPut.containsMatchIn(it) || reObjIs.containsMatchIn(it) })?.let { r ->
+            if (extras.game != null) game = null
+            return r
+        }
         val tn = digits(t)
         // --- herramientas ---
         reTimer.find(tn)?.let { m ->
@@ -513,7 +555,7 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         }
         if (has(t, "quiz", "preguntame algo", "examiname", "ponme a prueba", "trivial", "hazme una pregunta")) return startQuiz()
         if (Regex("^(?:jugamos|juguemos|vamos a jugar|quiero jugar|juega conmigo|a que jugamos)").containsMatchIn(t))
-            return Reply("¡SÍ! 🎮 Elige:\n• Piedra, papel o tijera\n• Adivina el número\n• Adivinanza\n• Quiz (te pregunto lo que me enseñaste)\n• Cara o cruz / tira un dado", Mood.EXCITED, 1, fx = Fx.CONFETTI)
+            return Reply("¡SÍ! 🎮 Elige:\n• Piedra, papel o tijera (o «lagarto Spock»)\n• Ahorcado\n• Tres en raya\n• Verdad o mito\n• Adivina el número\n• Adivinanza / trabalenguas\n• Quiz (te pregunto lo que me enseñaste)\n• Cara o cruz / «tira 2 dados de 20»", Mood.EXCITED, 1, fx = Fx.CONFETTI)
 
         // --- diario de emociones ---
         reFeel.find(t)?.let { m ->
@@ -821,6 +863,10 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
             "• «Busca farmacias» → Google Maps\n• «Cuánto es 12*7», «chiste», «dato curioso», «qué sabes de mí»\n" +
             "• «Jugamos» → piedra-papel-tijera, adivinanzas, quiz…\n• «Pon un temporizador de 5 minutos», «despiértame a las 7»\n" +
             "• «Recuérdame llamar a mamá en 20 minutos», «enciende la linterna»\n• «Hoy me siento…» (diario), «cuéntame un cuento», «canta»\n" +
+            "• «Apunta que…», «añade leche a la lista», «tengo que llamar al banco», «¿qué me queda por hacer?»\n" +
+            "• «10 km a millas», «¿cuánto falta para Navidad?», «el 20 % de 80», «divide 60 entre 4»\n" +
+            "• «Pomodoro», «ejercicio de respiración», «hoy agradezco…», «resumen de mi semana»\n" +
+            "• «Elige entre pizza o pasta», «refrán del día», «cuéntame algo de ajolotes»\n" +
             "• Tócame, mantén pulsado, acaríciame, agita el móvil o apaga la luz… y verás 😏",
         Mood.HAPPY, 1,
     )

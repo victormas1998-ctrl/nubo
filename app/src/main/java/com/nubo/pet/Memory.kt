@@ -51,6 +51,14 @@ class Memory(private val file: File) {
     var explorerMin = 20
     var voicePreset = 0
     var voiceName = ""           // pasear libremente por su escenario
+    /** Notas rápidas (texto, cuándo). */
+    val notes = ArrayList<Pair<String, Long>>()
+    /** Lista de la compra. */
+    val shopping = ArrayList<String>()
+    /** Tareas pendientes. */
+    val todos = ArrayList<String>()
+    /** Diario de gratitud (día, por qué). */
+    val gratitude = ArrayList<Pair<Long, String>>()
 
     fun inc(k: String, n: Int = 1): Int { val v = (counters[k] ?: 0) + n; counters[k] = v; return v }
     fun count(k: String) = counters[k] ?: 0
@@ -106,6 +114,10 @@ class Memory(private val file: File) {
             o.optJSONArray("followUps")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { followUps += it.getString(0) to it.getLong(1) } }
             explorer = o.optBoolean("explorer"); if (o.has("explorerMin")) explorerMin = o.optInt("explorerMin")
             o.optJSONArray("explorerApps")?.let { a -> for (i in 0 until a.length()) explorerApps += a.getString(i) }
+            o.optJSONArray("notes")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { notes += it.getString(0) to it.getLong(1) } }
+            o.optJSONArray("shopping")?.let { a -> for (i in 0 until a.length()) shopping += a.getString(i) }
+            o.optJSONArray("todos")?.let { a -> for (i in 0 until a.length()) todos += a.getString(i) }
+            o.optJSONArray("gratitude")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { gratitude += it.getLong(0) to it.getString(1) } }
             o.optJSONArray("chat")?.let { a ->
                 for (i in 0 until a.length()) a.getJSONArray(i).let { chat += ChatMsg(it.getBoolean(0), it.getString(1), it.getLong(2)) }
             }
@@ -140,6 +152,10 @@ class Memory(private val file: File) {
         o.put("reactVideos", reactVideos)
         o.put("followUps", JSONArray().apply { followUps.takeLast(20).forEach { put(JSONArray().put(it.first).put(it.second)) } })
         o.put("explorer", explorer).put("explorerMin", explorerMin).put("explorerApps", JSONArray(explorerApps.toList()))
+        o.put("notes", JSONArray().apply { notes.takeLast(100).forEach { put(JSONArray().put(it.first).put(it.second)) } })
+        o.put("shopping", JSONArray().apply { shopping.takeLast(60).forEach { put(it) } })
+        o.put("todos", JSONArray().apply { todos.takeLast(60).forEach { put(it) } })
+        o.put("gratitude", JSONArray().apply { gratitude.takeLast(200).forEach { put(JSONArray().put(it.first).put(it.second)) } })
         o.put("bed", bedMin).put("wake", wakeMin).put("useAlarms", useAlarms).put("sleepOn", sleepOn)
         o.put("sleepUntil", sleepUntil).put("lastWake", lastWake)
         o.put("chat", JSONArray().apply { chat.takeLast(80).forEach { put(JSONArray().put(it.fromPet).put(it.text).put(it.time)) } })
@@ -154,7 +170,7 @@ class Memory(private val file: File) {
 
     fun wipe() {
         facts.clear(); objects.clear(); places.clear(); likes.clear(); interests.clear()
-        asked.clear(); trail.clear(); chat.clear(); achievements.clear(); counters.clear(); watched.clear(); moodLog.clear(); streak = 0; xp = 0; userName = null; look = Look()
+        asked.clear(); trail.clear(); chat.clear(); achievements.clear(); counters.clear(); watched.clear(); moodLog.clear(); notes.clear(); shopping.clear(); todos.clear(); gratitude.clear(); streak = 0; xp = 0; userName = null; look = Look()
         energy = 80f; happiness = 70f
     }
 }

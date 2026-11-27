@@ -622,6 +622,14 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** El chat en texto plano, para compartirlo o guardarlo. */
+    fun chatAsText(): String {
+        val f = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale("es", "ES"))
+        return messages.takeLast(300).joinToString("\n") { m ->
+            "[${f.format(java.util.Date(m.time))}] ${if (m.fromPet) look.name else "Yo"}: ${m.text}"
+        }.ifBlank { "(El chat está vacío)" }
+    }
+
     // ---------------- mapa ----------------
     fun saveHere(name: String) = viewModelScope.launch { handle(PetAction.SavePlace(name.ifBlank { "sitio ${places.size + 1}" })); checkAchievements(); save() }
 
