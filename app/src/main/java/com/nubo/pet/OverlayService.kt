@@ -148,6 +148,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         scope.cancel()
         runCatching { petView?.let { wm.removeView(it) } }
         runCatching { snackView?.let { wm.removeView(it) } }
+        tempViews.toList().forEach { removeTemp(it) }
         super.onDestroy()
     }
 
@@ -359,8 +360,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.START }
         val v = compose { RippleFx(cx.toFloat(), cy.toFloat()) }
-        wm.addView(v, p)
-        scope.launch { delay(1600); runCatching { wm.removeView(v) } }
+        if (addTemp(v, p)) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ removeTemp(v) }, 1600)
     }
 
     // ------------------------------------------------------------ jugar solo por la pantalla
@@ -378,42 +378,66 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         }
     }
 
-    /** Saca una pelota que rebota por TODA la pantalla y va a por ella. */
+    /** Saca una pelota que rebota por TODA la pantalla y va a por ella. ¡Tú también puedes chutarla tocándola! */
+    private var ballTapped = false
     private fun screenBall() {
         busy?.cancel()
         busy = scope.launch {
             rotationDeg = 0f
             val size = dp(56)
             val bp = params(size, size).apply { x = Random.nextInt(0, screenW - size); y = -size }
-            val ballView = compose { Canvas(Modifier.fillMaxSize()) { drawToyBall(this.size.width / 2f, this.size.height, this.size.minDimension * 1.6f, 0f, bp.x / 300f) } }
-            runCatching { wm.addView(ballView, bp) }
-            say("¡Pelota! ⚽", Mood.EXCITED)
-            val floor = groundY + dp(154) - size   // a la altura de los pies de Nubo
-            var bx = bp.x.toFloat(); var by = bp.y.toFloat(); var vx = (Random.nextFloat() - 0.5f) * dp(300); var vy = 0f
-            var kicks = 0; var last = android.os.SystemClock.uptimeMillis()
-            while (kicks < 5) {
-                delay(16)
-                val now = android.os.SystemClock.uptimeMillis(); val dt = ((now - last) / 1000f).coerceAtMost(0.05f); last = now
-                vy += dp(2400) * dt; bx += vx * dt; by += vy * dt
-                if (by > floor) { by = floor.toFloat(); vy = if (vy > dp(250)) -vy * 0.6f else 0f; vx *= 0.85f }
-                if (bx < 0 || bx > screenW - size) { bx = bx.coerceIn(0f, (screenW - size).toFloat()); vx = -vx * 0.8f }
-                if (by >= floor) vx *= (1f - 1.5f * dt)
-                bp.x = bx.toInt(); bp.y = by.toInt(); runCatching { wm.updateViewLayout(ballView, bp) }
-                // Nubo la persigue por el suelo
-                val target = (bx + size / 2 - petW / 2).toInt().coerceIn(0, screenW - petW)
-                val diff = target - petParams.x
-                facingRight = diff > 0; walking = kotlin.math.abs(diff) > dp(6)
-                petParams.x += (diff * (4f * dt)).toInt().let { if (it == 0 && kotlin.math.abs(diff) > 2) diff.sign() * 2 else it }
-                petParams.y = groundY; update()
-                if (by >= floor && kotlin.math.abs(vx) < dp(20) && vy == 0f && kotlin.math.abs(diff) < dp(20)) {
-                    walking = false; delay(200); kicks++
-                    vx = (if (Random.nextBoolean()) 1 else -1) * (dp(250) + Random.nextInt(dp(300))).toFloat(); vy = -(dp(900) + Random.nextInt(dp(600))).toFloat()
-                    if (kicks == 3) say(listOf("¡Golazo! ⚽", "¡Toma ya!", "¡Mira qué chut!").random(), Mood.EXCITED)
+            ballTapped = false
+            val ballView = compose {
+                Canvas(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { ballTapped = true } }) {
+                    drawToyBall(this.size.width / 2f, this.size.height, this.size.minDimension * 1.6f, 0f, bp.x / 300f)
                 }
             }
-            walking = false
-            runCatching { wm.removeView(ballView) }
-            say("¡Qué divertido! 😄", Mood.HAPPY)
+            if (!addTemp(ballView, bp)) return@launch
+            try {
+                say("¡Pelota! ⚽ (¡tócala para chutar tú!)", Mood.EXCITED)
+                val floor = groundY + dp(154) - size   // a la altura de los pies de Nubo
+                var bx = bp.x.toFloat(); var by = bp.y.toFloat(); var vx = (Random.nextFloat() - 0.5f) * dp(300); var vy = 0f
+                var kicks = 0; var last = android.os.SystemClock.uptimeMillis()
+                val deadline = last + 45_000          // nunca se queda para siempre
+                while (kicks < 5 && android.os.SystemClock.uptimeMillis() < deadline) {
+                    delay(16)
+                    val now = android.os.SystemClock.uptimeMillis(); val dt = ((now - last) / 1000f).coerceAtMost(0.05f); last = now
+                    if (ballTapped) { // patada del humano
+                        ballTapped = false
+                        vx = (if (bx + size / 2 < screenW / 2) 1 else -1) * (dp(350) + Random.nextInt(dp(300))).toFloat()
+                        vy = -(dp(1100) + Random.nextInt(dp(500))).toFloat()
+                        say(listOf("¡Buen chut! 😮", "¡Eh, que es mía! 😆", "¡Golazo tuyo!").random(), Mood.EXCITED)
+                    }
+                    vy += dp(2400) * dt; bx += vx * dt; by += vy * dt
+                    if (by > floor) { by = floor.toFloat(); vy = if (vy > dp(250)) -vy * 0.6f else 0f; vx *= 0.85f }
+                    if (by < -size) { by = -size.toFloat(); vy = kotlin.math.abs(vy) * 0.5f }                   // techo
+                    if (bx < 0 || bx > screenW - size) { bx = bx.coerceIn(0f, (screenW - size).toFloat()); vx = -vx * 0.8f }
+                    if (by >= floor) vx *= (1f - 1.5f * dt)
+                    if (kotlin.math.abs(vx) < dp(4)) vx = 0f
+                    bp.x = bx.toInt(); bp.y = by.toInt(); runCatching { wm.updateViewLayout(ballView, bp) }
+                    // Nubo la persigue por el suelo (a la izquierda o a la derecha de la pelota, para poder chutar)
+                    val ballCenter = bx + size / 2
+                    val side = if (ballCenter > screenW / 2) 1 else -1
+                    val target = (ballCenter - petW / 2 + side * dp(30)).toInt().coerceIn(0, screenW - petW)
+                    val diff = target - petParams.x
+                    facingRight = (ballCenter - (petParams.x + petW / 2)) > 0; walking = kotlin.math.abs(diff) > dp(6)
+                    val step = (diff * (5f * dt)).toInt()
+                    petParams.x += if (step == 0 && kotlin.math.abs(diff) > 2) diff.sign() * 2 else step
+                    petParams.y = groundY; update()
+                    val resting = by >= floor && vx == 0f && vy == 0f
+                    if (resting && kotlin.math.abs(diff) < dp(24)) {
+                        walking = false; delay(200); kicks++
+                        // chuta hacia el centro de la pantalla para que no se quede pegada a un borde
+                        vx = -side * (dp(250) + Random.nextInt(dp(300))).toFloat(); vy = -(dp(900) + Random.nextInt(dp(600))).toFloat()
+                        if (kicks == 3) say(listOf("¡Golazo! ⚽", "¡Toma ya!", "¡Mira qué chut!").random(), Mood.EXCITED)
+                    }
+                }
+                walking = false
+                say("¡Qué divertido! 😄", Mood.HAPPY)
+            } finally {
+                walking = false
+                removeTemp(ballView)   // pase lo que pase (arrastrarle, otra acción, fin de visita…)
+            }
         }
     }
     private fun Int.sign() = if (this > 0) 1 else -1
@@ -434,7 +458,8 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.START }
-        runCatching { wm.addView(v, p) }
+        if (!addTemp(v, p)) return
+        try {
         // Nubo encima de la esquina doblada
         runCatching { petView?.let { wm.removeView(it); wm.addView(it, petParams) } }
         appearScale = 0f
@@ -448,8 +473,10 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         walking = false
         say("¡Ya estoy fuera! Cierro, que entra frío 🥶", Mood.HAPPY)
         tween(450, easeOut) { curl = 1 - it }
-        runCatching { wm.removeView(v) }
-        appearScale = 1f
+        } finally {
+            removeTemp(v)
+            appearScale = 1f
+        }
     }
 
     /** Dibujo de la esquina doblada: el «papel» de la pantalla se levanta y deja ver agua con burbujas. */
@@ -475,6 +502,11 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     }
 
     // ------------------------------------------------------------ modo explorador
+    /** Ventanas temporales (pelota, esquina doblada, ondas): se quitan SIEMPRE, pase lo que pase. */
+    private val tempViews = mutableListOf<android.view.View>()
+    private fun addTemp(v: android.view.View, p: WindowManager.LayoutParams) = runCatching { wm.addView(v, p); tempViews += v }.isSuccess
+    private fun removeTemp(v: android.view.View) { runCatching { wm.removeView(v) }; tempViews.remove(v) }
+
     private var lastExplore = 0L
     private var visitUntil = 0L
 
