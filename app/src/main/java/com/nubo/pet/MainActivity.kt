@@ -71,9 +71,22 @@ class MainActivity : ComponentActivity() {
         }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (wanted.isNotEmpty()) perms.launch(wanted.toTypedArray())
         val lastCrash = crashFile.takeIf { it.exists() }?.readText()?.also { crashFile.delete() }
+        // novedades de la versión (o bienvenida la primera vez)
+        val uiPrefs = getSharedPreferences("ui", MODE_PRIVATE)
+        val ver = BuildConfigLite.version(this)
+        val seen = uiPrefs.getString("seenVersion", null)
+        val news = if (seen == ver || lastCrash != null) null else if (seen == null && vm.isNewUser()) WELCOME else CHANGELOG
+        uiPrefs.edit().putString("seenVersion", ver).apply()
         setContent {
-            NuboTheme(vm.theme) {
+            NuboTheme(vm.theme, vm.look.color) {
                 App(vm) { perms.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) }
+                var showNews by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(news != null) }
+                if (showNews && news != null) androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { showNews = false },
+                    title = { Text(news.first) },
+                    text = { Text(news.second, style = MaterialTheme.typography.bodyMedium) },
+                    confirmButton = { androidx.compose.material3.TextButton(onClick = { showNews = false }) { Text("¡Vamos! 🦎") } },
+                )
                 var show by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(lastCrash != null) }
                 if (show && lastCrash != null) androidx.compose.material3.AlertDialog(
                     onDismissRequest = { show = false },
@@ -90,6 +103,19 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+        if (savedInstanceState == null) handleIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleIntent(intent) }
+
+    /** Atajos de la pantalla de inicio y textos compartidos desde otras apps. */
+    private fun handleIntent(i: Intent?) {
+        when (i?.action) {
+            Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)?.let { vm.sharedText(it) }
+            "com.nubo.pet.WALK" -> vm.setOverlay(true)
+            "com.nubo.pet.PLAY" -> vm.openTab(10)
+            "com.nubo.pet.TALK" -> vm.openTab(0)
+        }
     }
 
     /** El usuario sale con Inicio/Recientes: Nubo sale a pasear por la pantalla (la app aún está en primer plano, así que se permite). */
@@ -103,11 +129,14 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun NuboTheme(mode: Int = 0, content: @Composable () -> Unit) {
+fun NuboTheme(mode: Int = 0, seed: Long = 0xFFFFA6C9, content: @Composable () -> Unit) {
     val dark = when (mode) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
+    // los colores de la app siguen el color de tu Nubo
+    val c = Color(seed)
+    fun mix(a: Color, b: Color, t: Float) = Color(a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t)
     val scheme = if (dark)
-        darkColorScheme(primary = Color(0xFFFFA6C9), secondary = Color(0xFFB9A6FF), primaryContainer = Color(0xFF5A2A45), tertiary = Color(0xFFFFD27F))
-    else lightColorScheme(primary = Color(0xFFD9468A), secondary = Color(0xFF6C63FF), primaryContainer = Color(0xFFFFD9E8), tertiary = Color(0xFFFF9F1C))
+        darkColorScheme(primary = mix(c, Color.White, 0.15f), secondary = Color(0xFFB9A6FF), primaryContainer = mix(c, Color.Black, 0.6f), tertiary = Color(0xFFFFD27F))
+    else lightColorScheme(primary = mix(c, Color.Black, 0.35f), secondary = Color(0xFF6C63FF), primaryContainer = mix(c, Color.White, 0.65f), tertiary = Color(0xFFFF9F1C))
     MaterialTheme(colorScheme = scheme, content = content)
 }
 
@@ -119,7 +148,7 @@ fun App(vm: PetViewModel, askNotifications: () -> Unit) {
     LaunchedEffect(Unit) {
         vm.events.collect { e ->
             when (e) {
-                is UiEvent.OpenTab -> if (e.index >= 0) tab = if (e.index == 1) 3 else e.index // 1 = mapa en el cerebro
+                is UiEvent.OpenTab -> if (e.index >= 0) tab = when (e.index) { 1 -> 3; 10 -> 1; else -> e.index } // 1 = mapa en el cerebro · 10 = jugar
                 is UiEvent.OpenUri -> openUri(ctx, e)
                 is UiEvent.Timer -> if (!Tools.timer(ctx, e.seconds, e.label)) toast(ctx, "No encuentro la app de reloj ⏱️")
                 is UiEvent.Alarm -> if (!Tools.alarm(ctx, e.hour, e.minute, e.label)) toast(ctx, "No encuentro la app de reloj ⏰")
@@ -196,3 +225,12 @@ private fun openUri(ctx: Context, e: UiEvent.OpenUri) {
         try { ctx.startActivity(i) } catch (_: ActivityNotFoundException) { toast(ctx, "No encuentro Google Maps en este móvil 😢") }
     }
 }
+
+
+private val WELCOME = "¡Hola! Soy tu ajolote 🦎" to ("Te pediré algunos permisos, y todos son opcionales:\n" +
+    "• 📍 Ubicación: para mi mapa y guardar sitios.\n• 🔔 Notificaciones: buenos días, recordatorios y cumpleaños.\n• 👣 Actividad: contar tus pasos.\n" +
+    "• 🪟 Superposición (en Estilo): salir a pasear por tu pantalla.\n\nTodo lo que aprendo se guarda solo en tu móvil. Escribe «ayuda» para ver lo que sé hacer.")
+private val CHANGELOG = "✨ Novedades de Nubo" to ("• Notas, lista de la compra, tareas, hábitos, recetas, horario y tarjetas de estudio\n" +
+    "• Más de 20 juegos nuevos: ahorcado, tres en raya, sopa de letras, Simón dice, carreras…\n• Burbujas y tienda, comida favorita secreta, misiones diarias\n" +
+    "• Nuevos disfraces, accesorios y escenarios, con decoración de temporada\n• Widget, atajos, mosaico de ajustes rápidos y «Compartir con Nubo»\n" +
+    "• Animaciones nuevas: bostezos, estornudos, rubor, zoom con dos dedos…\nEscribe «ayuda» para verlo todo 🦎")

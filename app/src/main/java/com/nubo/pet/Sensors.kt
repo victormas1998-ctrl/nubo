@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
@@ -37,6 +38,8 @@ class SensorHub(ctx: Context) : SensorEventListener {
     var stepTotal by mutableStateOf(-1L); private set
     /** Algo tapa el sensor de proximidad (el móvil en el bolsillo o la mano encima). */
     var covered by mutableStateOf(false); private set
+    /** Móvil boca abajo sobre la mesa (para callarse). */
+    @Volatile var faceDown = false; private set
 
     val tiltX = mutableFloatStateOf(0f)   // -1..1
     val tiltY = mutableFloatStateOf(0f)
@@ -84,6 +87,7 @@ class SensorHub(ctx: Context) : SensorEventListener {
                 val ty = ((y - 7f) / -6f).coerceIn(-1f, 1f)
                 tiltX.floatValue += (tx - tiltX.floatValue) * 0.2f
                 tiltY.floatValue += (ty - tiltY.floatValue) * 0.2f
+                faceDown = z < -8.5f && abs(x) < 2.5f && abs(y) < 2.5f
                 val g = sqrt(x * x + y * y + z * z)
                 val now = SystemClock.elapsedRealtime()
                 if (g > 24f && now - lastShake > 1500) { lastShake = now; shakes.tryEmit(Unit) }

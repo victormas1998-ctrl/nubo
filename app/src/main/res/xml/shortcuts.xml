@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="talk" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_talk" android:shortcutLongLabel="@string/sc_talk">
+        <intent android:action="com.nubo.pet.TALK" android:targetPackage="com.nubo.pet" android:targetClass="com.nubo.pet.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="walk" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_walk" android:shortcutLongLabel="@string/sc_walk">
+        <intent android:action="com.nubo.pet.WALK" android:targetPackage="com.nubo.pet" android:targetClass="com.nubo.pet.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="play" android:enabled="true" android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_play" android:shortcutLongLabel="@string/sc_play">
+        <intent android:action="com.nubo.pet.PLAY" android:targetPackage="com.nubo.pet" android:targetClass="com.nubo.pet.MainActivity" />
+    </shortcut>
+</shortcuts>

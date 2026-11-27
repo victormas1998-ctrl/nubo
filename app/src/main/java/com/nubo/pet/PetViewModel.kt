@@ -82,6 +82,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     var petScale by mutableIntStateOf(mem.counters["petScale"] ?: 100); private set
     var petAlpha by mutableIntStateOf(mem.counters["petAlpha"] ?: 100); private set
     var vacation by mutableStateOf(NuboJob.prefs(app).getBoolean("vacation", false)); private set
+    var voiceShort by mutableStateOf(mem.count("voiceShort") == 1); private set
     // ---- horario de sueño
     var bedMin by mutableIntStateOf(mem.bedMin); private set
     var wakeMin by mutableIntStateOf(mem.wakeMin); private set
@@ -221,7 +222,11 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         messages += ChatMsg(true, text)
         if (messages.size > 120) messages.removeRange(0, 40)
         react(mood, 3500)
-        if (voiceOn && foreground && !quiet) voice?.say(text)
+        if (voiceOn && foreground && !quiet && !sensors.faceDown) {   // boca abajo = silencio
+            val h = LocalTime.now().hour
+            val spoken = if (voiceShort && text.length > 140) text.split(Regex("(?<=[.!?…])\\s+")).first() else text
+            voice?.say(spoken, whisper = h >= 22 || h < 8)   // de noche, en susurros
+        }
     }
 
     private fun talkMaybe(text: String) {
@@ -508,6 +513,19 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun setCounter(k: String, v: Int) { mem.counters[k] = v; save(); syncOverlay() }
+    fun changeVoiceShort(v: Boolean) { voiceShort = v; setCounter("voiceShort", if (v) 1 else 0) }
+    fun openTab(i: Int) { events.tryEmit(UiEvent.OpenTab(i)) }
+    fun isNewUser() = mem.count("taught") == 0 && mem.facts.isEmpty() && xp < 5
+
+    /** Texto compartido desde otra app: se guarda como nota y, con la voz activada, se lee en voz alta. */
+    fun sharedText(text: String) {
+        val t = text.trim(); if (t.isEmpty()) return
+        mem.notes += t.take(300) to System.currentTimeMillis(); mem.inc("notesMade")
+        say("📥 ¡Guardado en tus notas lo que me has compartido! «${t.take(120)}${if (t.length > 120) "…" else ""}»", Mood.HAPPY)
+        if (voiceOn) voice?.say(t.take(800))
+        gainXp(2); save()
+    }
+
     fun changeChatFont(v: Int) { chatFont = v; setCounter("chatFont", v) }
     fun changeReduceMotion(v: Boolean) { reduceMotion = v; setCounter("reduceMotion", if (v) 1 else 0) }
     fun changeNoPressure(v: Boolean) { noPressure = v; setCounter("noPressure", if (v) 1 else 0) }
@@ -777,6 +795,13 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         val res = FloatArray(1)
         if (last != null) Location.distanceBetween(last[0], last[1], l.latitude, l.longitude, res)
         if (last == null || (res[0] > 8f && l.accuracy < 40f)) {
+            // kilómetros andados esta semana
+            mem.trail.lastOrNull()?.let { prev ->
+                val d = FloatArray(1); Location.distanceBetween(prev[0], prev[1], l.latitude, l.longitude, d)
+                val week = (java.time.LocalDate.now().toEpochDay() / 7).toInt()
+                if (mem.count("walkWeek") != week) { mem.counters["walkWeek"] = week; mem.counters["walkMeters"] = 0 }
+                if (d[0] < 300f) mem.inc("walkMeters", d[0].toInt())
+            }
             mem.trail += doubleArrayOf(l.latitude, l.longitude)
             if (mem.trail.size > 4000) mem.trail.subList(0, 500).clear()
             trailVersion++
@@ -802,6 +827,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
             skipLeave = false; onReturningToApp(); checkStreak(); syncOverlay(); updateSleep(announce = true)
         } else {
             sensors.stop(); tracker.stop(); voice?.stop()
+            viewModelScope.launch { delay(1500); NuboWidget.refresh(getApplication()) }
             if (nightSleep) runCatching { Tools.notifyAt(getApplication(), sleepUntil, "☀️ ¡Buenos días!", "${look.name} se ha despertado contigo. ¿Qué tal has dormido? 🦎") }
             save()
         }

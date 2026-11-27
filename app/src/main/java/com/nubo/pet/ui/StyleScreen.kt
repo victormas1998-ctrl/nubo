@@ -262,6 +262,8 @@ private fun VoiceCard(vm: PetViewModel) {
             Text("Tono: ${vm.voicePitch} %", style = MaterialTheme.typography.labelLarge)
             androidx.compose.material3.Slider(value = vm.voicePitch.toFloat(), onValueChange = { vm.changeVoiceTune(pitch = it.toInt()) },
                 onValueChangeFinished = { vm.testVoice() }, valueRange = 50f..200f, steps = 14)
+            ToggleRow("✂️ Solo frases cortas", "Lee en voz alta solo la primera frase de las respuestas largas", vm.voiceShort) { vm.changeVoiceShort(it) }
+            Text("De noche habla en susurros y, si pones el móvil boca abajo, se calla.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
             Text("Voz del móvil", style = MaterialTheme.typography.labelLarge)
             OutlinedButton(onClick = { voices = vm.voices(); showList = !showList }, modifier = Modifier.fillMaxWidth()) {
                 Text(voices.firstOrNull { it.first == vm.voiceName }?.second ?: if (vm.voiceName.isBlank()) "Predeterminada ▾" else "Voz elegida ▾")

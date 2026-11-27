@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_desc">Tu ajolote en la pantalla de inicio</string>
+    <string name="sc_talk">Hablar con Nubo</string>
+    <string name="sc_walk">Pasear por mi pantalla</string>
+    <string name="sc_play">Jugar</string>
+    <string name="tile_label">Nubo</string>
+</resources>

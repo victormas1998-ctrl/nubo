@@ -29,6 +29,7 @@ class NuboJob : JobService() {
     override fun onStartJob(params: JobParameters?): Boolean {
         Thread {
             runCatching { think(applicationContext) }
+            NuboWidget.refresh(applicationContext)
             jobFinished(params, false)
         }.start()
         return true

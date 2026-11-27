@@ -170,11 +170,24 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         Box(
             Modifier.fillMaxSize().pointerInput(Unit) {
                 detectDragGestures(
-                    onDragStart = { dragging = true; busy?.cancel(); walking = false; resetVisuals(); mood = Mood.DIZZY },
-                    onDragEnd = { dragging = false; fall() },
+                    onDragStart = { dragging = true; busy?.cancel(); walking = false; resetVisuals(); mood = Mood.DIZZY; dragTrack.clear() },
+                    onDragEnd = {
+                        dragging = false
+                        // ¿lo has lanzado? velocidad de los últimos ~120 ms
+                        val now = android.os.SystemClock.uptimeMillis()
+                        val recent = dragTrack.filter { now - it.third < 120 }
+                        var vx = 0f; var vy = 0f
+                        if (recent.size >= 2) {
+                            val dt = (recent.last().third - recent.first().third).coerceAtLeast(16) / 1000f
+                            vx = (recent.last().first - recent.first().first) / dt; vy = (recent.last().second - recent.first().second) / dt
+                        }
+                        if (kotlin.math.hypot(vx, vy) > dp(1400) && !reduceMotion) fling(vx, vy) else fall()
+                    },
                     onDragCancel = { dragging = false; fall() },
                 ) { change, d ->
                     change.consume()
+                    dragTrack += Triple(petParams.x.toFloat(), petParams.y.toFloat(), android.os.SystemClock.uptimeMillis())
+                    if (dragTrack.size > 12) dragTrack.removeAt(0)
                     petParams.x = (petParams.x + d.x.toInt()).coerceIn(-dp(20), screenW - petW + dp(20))
                     petParams.y = (petParams.y + d.y.toInt()).coerceIn(-dp(30), screenH - petH)
                     update()
@@ -184,6 +197,13 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             // hilo y portal, detrás de Nubo
             Canvas(Modifier.fillMaxSize()) {
                 val cx = size.width / 2
+                if (chute > 0f) { // paracaídas
+                    val w = size.width * 0.42f * chute; val top = 6.dp.toPx(); val hgt = 30.dp.toPx()
+                    val canopy = androidx.compose.ui.graphics.Path().apply { moveTo(cx - w, top + hgt); quadraticTo(cx, top - hgt * 0.6f, cx + w, top + hgt); quadraticTo(cx, top + hgt * 0.7f, cx - w, top + hgt); close() }
+                    drawPath(canopy, androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFFFF8FAB), Color(0xFFFFD27F), Color(0xFF8FD3FF), Color(0xFFB79CFF)), cx - w, cx + w))
+                    val body = 44.dp.toPx() + 45.dp.toPx() * petScale
+                    for (k in listOf(-1f, -0.35f, 0.35f, 1f)) drawLine(Color.White.copy(alpha = 0.8f), Offset(cx + w * k, top + hgt), Offset(cx + k * 14.dp.toPx(), body), 1.5f)
+                }
                 if (thread > 0f) drawLine(Color.White.copy(alpha = 0.85f), Offset(cx, 0f), Offset(cx, 44.dp.toPx() + 14.dp.toPx()), 2.dp.toPx())
                 if (portal > 0f) {
                     val fy = 150.dp.toPx(); val w = size.width * 0.48f * portal
@@ -319,7 +339,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     private val overshoot: (Float) -> Float = { t -> val c = 1.7f; 1 + (c + 1) * (t - 1) * (t - 1) * (t - 1) + c * (t - 1) * (t - 1) }
 
     /** Deja el aspecto normal: visible, sin portal, sin hilo, sin lanzaportales. */
-    private fun resetVisuals() { appearScale = 1f; portal = 0f; thread = 0f; gadget = false }
+    private fun resetVisuals() { appearScale = 1f; portal = 0f; thread = 0f; gadget = false; chute = 0f }
 
     /** Si una acción se interrumpió en una pared, en el techo o en el aire, vuelve al suelo antes de seguir. */
     private suspend fun ensureGround() {
@@ -663,13 +683,18 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         busy = scope.launch {
             var v = 0f
             val r0 = rotationDeg; thread = 0f
+            // desde muy alto, abre el paracaídas
+            val high = groundY - petParams.y > screenH * 0.4f
+            if (high && !reduceMotion) { tween(250) { chute = it }; say("¡Paracaídas! 🪂", Mood.EXCITED) }
             while (petParams.y < groundY) {
                 rotationDeg = r0 * ((groundY - petParams.y).toFloat() / maxOf(1, groundY)).coerceIn(0f, 1f) * 0.6f
                 delay(16); v += dp(2200) * 0.016f
+                if (chute > 0f) v = v.coerceAtMost(dp(260).toFloat())
                 petParams.y = (petParams.y + (v * 0.016f).toInt()).coerceAtMost(groundY)
                 petParams.x = petParams.x.coerceIn(0, screenW - petW); update()
             }
             rotationDeg = 0f
+            if (chute > 0f) { tween(250) { chute = 1 - it }; chute = 0f; say(listOf("¡Aterrizaje de experto! 🪂", "¡Qué vistas desde arriba!").random(), Mood.EXCITED); delay(1200); mood = Mood.HAPPY; return@launch }
             mood = Mood.DIZZY; say(listOf("¡Uiii! 😵", "¡Aterrizaje perfecto! …más o menos", "¡Otra vez, otra vez!").random(), Mood.DIZZY)
             delay(1500); mood = Mood.HAPPY
         }
@@ -770,6 +795,35 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         }
         if (!addTemp(v, p)) return
         try { say("Te dejo una nota 📝", Mood.HAPPY); delay(3500) } finally { removeTemp(v) }
+    }
+
+    private val dragTrack = mutableListOf<Triple<Float, Float, Long>>()
+    private var chute by mutableFloatStateOf(0f)
+
+    /** Lanzado con un gesto rápido: vuela, rebota en los bordes y en el suelo. */
+    private fun fling(vx0: Float, vy0: Float) {
+        busy?.cancel(); resetVisuals()
+        busy = scope.launch {
+            var vx = vx0.coerceIn(-dp(4000).toFloat(), dp(4000).toFloat()); var vy = vy0.coerceIn(-dp(4000).toFloat(), dp(4000).toFloat())
+            say(listOf("¡Wiiiii! 🚀", "¡Que me lanzaaas! 😆", "¡Soy un cohete! 🛸").random(), Mood.EXCITED)
+            var last = android.os.SystemClock.uptimeMillis(); var bounces = 0
+            val deadline = last + 8000
+            while (last < deadline) {
+                delay(16)
+                val now = android.os.SystemClock.uptimeMillis(); val dt = ((now - last) / 1000f).coerceAtMost(0.05f); last = now
+                vy += dp(2200) * dt
+                var x = petParams.x + vx * dt; var y = petParams.y + vy * dt
+                if (x < 0f) { x = 0f; vx = -vx * 0.6f; bounces++ }
+                if (x > (screenW - petW).toFloat()) { x = (screenW - petW).toFloat(); vx = -vx * 0.6f; bounces++ }
+                if (y < -dp(20).toFloat()) { y = -dp(20).toFloat(); vy = -vy * 0.5f }
+                if (y >= groundY) { y = groundY.toFloat(); if (kotlin.math.abs(vy) > dp(500)) { vy = -vy * 0.45f; vx *= 0.7f; bounces++ } else { petParams.x = x.toInt(); petParams.y = groundY; break } }
+                rotationDeg = (rotationDeg + vx * dt * 0.4f) % 360f
+                petParams.x = x.toInt(); petParams.y = y.toInt(); update()
+            }
+            petParams.y = groundY; rotationDeg = 0f; update()
+            mood = Mood.DIZZY; say(if (bounces >= 3) "¡$bounces rebotes! Estoy mareadísimo 😵‍💫" else "¡Otra vez, otra vez! 🤩", Mood.DIZZY)
+            delay(1500); mood = Mood.HAPPY
+        }
     }
 
     private fun tap() {

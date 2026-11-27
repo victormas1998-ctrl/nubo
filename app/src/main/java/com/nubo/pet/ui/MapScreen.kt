@@ -72,9 +72,17 @@ fun MapScreen(vm: PetViewModel) {
                     Spacer(Modifier.size(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Hacia «${target.name}»", fontWeight = FontWeight.Bold)
-                        Text(distText(res[0]) + " · " + (if (vm.sensors.hasCompass) "sigue la flecha" else "sin brújula: usa el mapa"),
+                        val mins = (res[0] / 1.3f / 60f).toInt()   // andando, ~4,7 km/h
+                        Text(distText(res[0]) + " · " + (if (mins < 1) "ya casi" else "unos $mins min andando") + " · " + (if (vm.sensors.hasCompass) "sigue la flecha" else "sin brújula: usa el mapa"),
                             style = MaterialTheme.typography.bodySmall)
                     }
+                    val shareCtx = androidx.compose.ui.platform.LocalContext.current
+                    TextButton(onClick = {
+                        vm.internalNavigation()
+                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(android.content.Intent.EXTRA_TEXT, "📍 ${target.name}: https://maps.google.com/?q=${target.lat},${target.lon}")
+                        runCatching { shareCtx.startActivity(android.content.Intent.createChooser(send, "Compartir sitio")) }
+                    }) { Text("📤") }
                     TextButton(onClick = { vm.target = null }) { Text("✕") }
                 } else {
                     Text(

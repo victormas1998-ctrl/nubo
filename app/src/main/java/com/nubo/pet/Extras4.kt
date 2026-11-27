@@ -154,6 +154,11 @@ class Extras4(private val mem: Memory, private val rnd: Random) {
             return Reply("💧 Hoy llevas $total vaso${if (total == 1) "" else "s"} de agua.", Mood.HAPPY, 0)
         }
 
+        if (has(t, "cuantos km", "cuantos kilometros", "cuanto he andado esta semana", "cuanto he caminado esta semana")) {
+            val week = (today.toEpochDay() / 7).toInt()
+            val m = if (mem.count("walkWeek") == week) mem.count("walkMeters") else 0
+            return Reply("🥾 Esta semana hemos andado unos ${"%.1f".format(m / 1000f)} km juntos (con la app abierta y el GPS activo).", Mood.HAPPY, 1)
+        }
         // 📱 utilidades del móvil
         if (Regex("(?:linterna|luz) (?:en )?(?:modo )?sos|^sos$|senal de socorro").containsMatchIn(t))
             return Reply("🆘 Linterna en modo SOS (··· ––– ···). Si es una emergencia de verdad, llama al 112.", Mood.CURIOUS, 1, PetAction.TorchSos)

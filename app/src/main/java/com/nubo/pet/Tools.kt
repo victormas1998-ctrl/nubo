@@ -130,10 +130,11 @@ class Voice(ctx: Context, private var preset: Int = 0, private var voiceName: St
         if (voiceName.isNotBlank()) tts.voices?.firstOrNull { it.name == voiceName }?.let { tts.voice = it }
     }
 
-    fun say(text: String) {
+    fun say(text: String, whisper: Boolean = false) {
         if (!ready) { pending = text; return }
         val clean = text.replace(Regex("[\\p{So}\\p{Cn}\\uFE0F\\u200D]"), "").replace("•", ",").trim()
-        tts.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "nubo")
+        val params = android.os.Bundle().apply { if (whisper) putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0.45f) }
+        tts.speak(clean, TextToSpeech.QUEUE_FLUSH, params, "nubo")
     }
     fun stop() = tts.stop()
     fun shutdown() = tts.shutdown()
