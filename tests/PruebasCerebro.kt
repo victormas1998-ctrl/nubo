@@ -245,7 +245,7 @@ fun main() = runBlocking {
     println("── Tanda 2: juegos ──")
     say("adivina el animal", "Pista 1")
     say("caballo", "Pista 2|Era")
-    say("me rindo", "Era el")
+    say("me rindo", "Era el|Era la")
     say("anagrama", "Ordena")
     say("para", "Era")
     say("cálculo mental", "1/5")
