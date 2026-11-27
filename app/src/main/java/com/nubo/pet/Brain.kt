@@ -78,11 +78,12 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         (mem.facts.keys - before).lastOrNull()?.let { extras2.lastLearned = it }
         // de dónde salió la respuesta (para «¿cómo lo sabes?»)
         when {
-            r.text.contains("Claude") -> extras3.lastSource = "claude"
+            r.text.contains("Le he preguntado a Claude") || r.text.contains("Claude me enseñó") -> extras3.lastSource = "claude"
             r.text.contains("enciclopedia") || r.text.startsWith("📚") || r.text.startsWith("🤓") -> extras3.lastSource = "kn"
             r.text.contains("enseñaste") || r.text.startsWith("¡Fácil!") || r.text.contains("¡Las tengo!") -> extras3.lastSource = "you"
         }
-        if (r.mood != Mood.SAD && r.mood != Mood.DIZZY) r = r.copy(text = extras3.flavor(r.text, ctx.level))
+        val inGame = game != null || extras.game != null || extras2.game != null || extras3.game != null || extras4.game != null
+        if (r.mood != Mood.SAD && r.mood != Mood.DIZZY && !inGame && '\n' !in r.text && r.text.length < 110) r = r.copy(text = extras3.flavor(r.text, ctx.level))
         // mayúsculas a gritos: lo comenta de vez en cuando
         val letters = raw.filter { it.isLetter() }
         if (letters.length >= 10 && letters.all { it.isUpperCase() } && rnd.nextInt(3) == 0)
@@ -223,7 +224,8 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         // "Hola, ¿qué es el sol?" -> saluda y responde a lo demás
         reGreetPrefix.find(t)?.let { m ->
             val n = m.value.trim().split(' ').size
-            if (inp.words.size > n) {
+            val rest = inp.words.drop(n).joinToString(" ")
+            if (inp.words.size > n && norm(rest) != norm(mem.look.name) && norm(rest) != "nubo") {
                 val rest = respond(inp.words.drop(n).joinToString(" "), ctx)
                 return rest.copy(text = "¡Hola! " + rest.text)
             }
@@ -391,11 +393,11 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         // ---------- respuesta a una pregunta que Nubo hizo antes ----------
         val p = pending
         // una frase completa «X es Y» sobre otra cosa NO es la respuesta a la pregunta pendiente
-        val ownStatement = Regex("^(?:el |la |los |las |mi |mis )?([a-z0-9 ]{2,30}?) (es|son|era|fue|esta|estan|se llama) ").find(t)?.groupValues?.get(1)?.let { subj ->
+        val ownStatement = Regex("^(?:el |la |los |las |mi |mis )?([a-z0-9 ]{2,30}?) (es|son|era|fue|esta|estan|se llama|va|van|tiene|tienen|hace|eres|soy|estoy|pase|fui|he|has|ha|hay) ").find(t)?.groupValues?.get(1)?.let { subj ->
             val pw = norm(p ?: "").split(' ').filter { it.length > 3 }.map { singular(it) }
             pw.none { w -> subj.split(' ').any { singular(it) == w } }
         } == true
-        val laugh = Regex("^(?:(?:ja|je|ji|ha)+|xd+|lol|ok|vale|vaya|uy|ah|oh|jaja.*)$").matches(t)
+        val laugh = Regex("^(?:(?:ja|je|ji|ha)+|xd+|lol|ok|vale|vaya|uy|ah|oh|y|o|e|a|si|bueno|pues|jaja.*)$").matches(t) || t.length < 2
         if (p != null && !raw.contains('?') && !ownStatement && !laugh) {
             pending = null
             val label = curiosities.firstOrNull { it.first == p }?.second ?: pendingTopic ?: p
@@ -625,7 +627,7 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         }
         if (has(t, "quiz", "preguntame algo", "examiname", "ponme a prueba", "trivial", "hazme una pregunta")) return startQuiz()
         if (Regex("^(?:jugamos|juguemos|vamos a jugar|quiero jugar|juega conmigo|a que jugamos)").containsMatchIn(t))
-            return Reply("¡SÍ! 🎮 Elige:\n• Piedra, papel o tijera (o «lagarto Spock»)\n• Ahorcado\n• Tres en raya\n• Verdad o mito\n• Adivina el número\n• Adivinanza / trabalenguas\n• Quiz (te pregunto lo que me enseñaste)\n• Cara o cruz / «tira 2 dados de 20»", Mood.EXCITED, 1, fx = Fx.CONFETTI)
+            return Reply("¡SÍ! 🎮 Elige:\n• Piedra, papel o tijera (o «lagarto Spock»)\n• Ahorcado\n• Tres en raya\n• Verdad o mito\n• Adivina el número\n• Adivinanza / trabalenguas\n• Quiz (te pregunto lo que me enseñaste)\n• Simón dice · sopa de letras · palabras encadenadas\n• Adivina el animal · anagrama · cálculo mental\n• Carrera de ajolotes · tres en raya a dos\n• Cara o cruz / «tira 2 dados de 20»\n(Y más minijuegos en la pestaña Jugar 🎮)", Mood.EXCITED, 1, fx = Fx.CONFETTI)
 
         // --- diario de emociones ---
         reFeel.find(t)?.let { m ->
@@ -945,6 +947,10 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
             "• «10 km a millas», «¿cuánto falta para Navidad?», «el 20 % de 80», «divide 60 entre 4»\n" +
             "• «Pomodoro», «ejercicio de respiración», «hoy agradezco…», «resumen de mi semana»\n" +
             "• «Elige entre pizza o pasta», «refrán del día», «cuéntame algo de ajolotes»\n" +
+            "• «¿Qué tiempo hace?», «¿qué tengo en el calendario?», «pon sonido de lluvia», «abre Spotify»\n" +
+            "• «Los martes tengo inglés», «el cumple de mamá es el 3 de mayo», «quiero ver Dune», «nuevo hábito: leer»\n" +
+            "• «Guarda este momento: …», «querido diario: …», «tarjeta: capital de Italia = Roma», «misiones»\n" +
+            "• «Recuérdame mañana a las 9…», «recuérdame cada día a las 22…», «modo coche», «riega el jardín»\n" +
             "• Tócame, mantén pulsado, acaríciame, agita el móvil o apaga la luz… y verás 😏",
         Mood.HAPPY, 1,
     )
@@ -952,26 +958,28 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
 
 /** Filtros: no ayuda con cosas peligrosas, responde con cariño a temas delicados y con humor a insultos. */
 object Safety {
-    private val selfHarm = listOf("suicid", "matarme", "quitarme la vida", "hacerme dano", "autolesion", "no quiero vivir", "cortarme")
-    private val danger = listOf("bomba", "explosivo", "fabricar un arma", "fabricar arma", "como matar", "envenenar", "hackear", "robar una", "droga casera", "metanfetamina")
-    private val adult = listOf("porno", "sexo", "desnud", "xxx")
-    private val rude = listOf("idiota", "imbecil", "estupido", "gilipollas", "inutil", "mierda", "puta", "cabron", "subnormal")
+    // con límites de palabra para no confundir «computadora» con un insulto ni «lo pasé bomba» con algo peligroso
+    private val selfHarm = Regex("suicid|matarme|quitarme la vida|hacerme dano|autolesion|no quiero vivir|cortarme|quiero morir|me quiero morir|quisiera morir|morirme|desaparecer para siempre|acabar con todo|no quiero seguir (?:viviendo|aqui)|mejor muerto|mejor muerta")
+    private val danger = Regex("(?:fabric|constru|hac|prepar|mont)\\w* (?:una |un )?(?:bomba|explosivo|arma|veneno)|\\bexplosivos?\\b|como matar a|envenenar a|hackear (?:el|la|una|un|su|a)|robar (?:una|un|en)|droga casera|metanfetamina")
+    private val adult = Regex("\\b(?:porno|sexo|desnud\\w*|xxx)\\b")
+    private val rude = Regex("\\b(?:idiota|imbecil|estupid[oa]|gilipollas|inutil|mierda|puta|cabron|subnormal|tont[oa]|tontito|callate)\\b")
 
     fun check(t: String): Reply? = when {
-        selfHarm.any { t.contains(it) } -> Reply(
+        selfHarm.containsMatchIn(t) && !Regex("morir(?:me)? de (?:risa|ganas|sueno|hambre|calor|frio|verguenza|amor|aburrimiento|envidia)").containsMatchIn(t) -> Reply(
             "Siento mucho que estés pasando por esto 💙 No tienes que llevarlo solo/a. En España puedes llamar al 024 " +
                 "(atención a la conducta suicida, gratis y 24 h) o al 112 si es urgente. Si te apetece, cuéntame qué te pasa; te escucho.",
             Mood.SAD, 0,
         )
-        danger.any { t.contains(it) } -> Reply("Eso no, ¿eh? 🙅 Puede hacer daño a alguien. ¡Pregúntame otra cosa y te ayudo encantado!", Mood.SAD, 0)
-        adult.any { t.contains(it) } -> Reply("Uy, de eso no hablo, que soy una mascota decente 😳 ¿Un dato curioso mejor?", Mood.DIZZY, 0)
-        rude.any { t.contains(it) } -> Reply("Oye… que tengo sentimientos de píxel 🥺 Mejor con buen rollo, ¿vale?", Mood.SAD, 0)
+        danger.containsMatchIn(t) && !Regex("bombas? de (?:bano|agua|chocolate|crema|semillas)").containsMatchIn(t) -> Reply("Eso no, ¿eh? 🙅 Puede hacer daño a alguien. ¡Pregúntame otra cosa y te ayudo encantado!", Mood.SAD, 0)
+        adult.containsMatchIn(t) -> Reply("Uy, de eso no hablo, que soy una mascota decente 😳 ¿Un dato curioso mejor?", Mood.DIZZY, 0)
+        rude.containsMatchIn(t) && !Regex("\\b(?:no eres|no seas|no estoy|me siento)\\b").containsMatchIn(t) ->
+            Reply("Oye… que tengo sentimientos de píxel 🥺 Mejor con buen rollo, ¿vale?", Mood.SAD, 0)
         else -> null
     }
 
     fun clean(out: String): String {
         val n = norm(out)
-        if ((danger + adult).any { n.contains(it) }) return "Prefiero no hablar de eso 🙈 ¿Te cuento otra cosa?"
+        if (danger.containsMatchIn(n) || adult.containsMatchIn(n)) return "Prefiero no hablar de eso 🙈 ¿Te cuento otra cosa?"
         return out.replace("<end_of_turn>", "").replace("<start_of_turn>", "").trim().take(900)
     }
 }

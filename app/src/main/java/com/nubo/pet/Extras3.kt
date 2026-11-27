@@ -84,7 +84,7 @@ class Extras3(private val mem: Memory, private val rnd: Random) {
     private val personalities = listOf("normal", "payaso", "sabio", "timido", "aventurero")
     fun flavor(text: String, level: Int): String {
         val p = mem.count("personality")
-        if (rnd.nextInt(5) != 0) return text
+        if (rnd.nextInt(if (p == 0) 9 else 4) != 0) return text
         val add = when (p) {
             1 -> listOf(" 🤡 ¡Tachán!", " (¡ba-dum-tss! 🥁)", " ¿Pillas el chiste? 😜").random(rnd)
             2 -> listOf(" 🦉 Como dice el sabio ajolote: «poco a poco se nada lejos».", " 📜 Mmm, interesante reflexión.").random(rnd)
@@ -112,7 +112,7 @@ class Extras3(private val mem: Memory, private val rnd: Random) {
     // ------------------------------------------------------------ entrada principal
     fun skills(t: String, raw: String, orig: (MatchResult, Int) -> String, level: Int, today: LocalDate = LocalDate.now()): Reply? {
         // 🔤 sinónimos
-        Regex("^cuando (?:digo|diga|escribo) (.+?) me refiero a (.+)$").find(t)?.let { m ->
+        Regex("^cuando (?:digo|diga|escribo) (.+?) me refiero (?:a la |al |a los |a las |a )(.+)$").find(t)?.let { m ->
             val k = orig(m, 1).trim(); val v = orig(m, 2).trim()
             mem.list("alias").removeAll { it.substringBefore('=').equals(k, true) }
             mem.list("alias") += "$k=$v"
@@ -293,7 +293,7 @@ class Extras3(private val mem: Memory, private val rnd: Random) {
         }
 
         // 😂 risas
-        if (Regex("^(?:(?:ja|je|ji|ha){2,}|xd+|lol|me meo|que risa|me parto)$").matches(t))
+        if (Regex("^(?:(?:ja|je|ji|ha){2,}|xd+|lol|me meo|que risa|me parto)$").matches(t) || (raw.isNotBlank() && raw.replace("😂", "").replace("🤣", "").isBlank()))
             return Reply(pick("¡Jajaja! 😂 Me encanta hacerte reír", "¡JIJIJI! 🤭 Me apunto esa para repetirla", "😆 ¡Soy un ajolote con gracia!"), Mood.EXCITED, 1)
         // 🎯 misiones diarias
         if (has(t, "misiones", "mision de hoy", "mision del dia", "retos de hoy")) return missions(today)

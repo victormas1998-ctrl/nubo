@@ -1,0 +1,203 @@
+hola
+holi nubo
+buenos días
+¿qué tal estás?
+me llamo Víctor => Víctor
+¿cómo me llamo? => Víctor
+mi color favorito es el verde => verde
+¿cuál es mi color favorito? => verde
+he dejado las gafas en la mesilla => gafas
+¿dónde están mis gafas? => mesilla
+¿qué hay en la mesilla? => gafas
+aprende que el sol es una estrella => sol
+¿qué es el sol? => estrella
+no, eso está mal
+olvida lo del sol
+cuánto es 15*4 => 60
+cuánto es (3+4)*2 => 14
+el 15% de 200 => 30
+convierte 5 millas a km => 8,05
+100 fahrenheit a celsius => 37
+pon un temporizador de 10 minutos => 10 min
+despiértame a las 6 y media => 06:30
+recuérdame sacar al perro en 15 minutos => 15 min
+recuérdame mañana a las 8 comprar pan => mañana
+recuérdame el viernes llamar a la abuela => viernes|Te lo recuerdo
+recuérdame todos los días a las 22 lavarme los dientes => 22:00
+añade manzanas y peras a la lista => manzanas
+hay que comprar arroz => arroz
+¿qué tengo que comprar? => arroz
+ya he comprado las peras => peras
+vacía la lista => vacía
+tengo que estudiar para el examen => estudiar
+tengo que comprar leche => leche
+¿qué me queda por hacer? => estudiar
+ya he estudiado para el examen => Tachada
+apunta que el parking es la plaza 42 => Nota
+¿qué apunté? => 42
+borra la última nota => Borrada
+hoy me siento feliz
+hoy me siento triste
+tengo un mal día => escucharte
+anímame
+hoy agradezco tener amigos => gratitud
+resumen de mi semana => semana
+cómo me he sentido este mes => mes
+jugamos => Ahorcado
+ahorcado
+a
+e
+me rindo
+tres en raya
+5
+1
+para
+verdad o mito
+mito
+adivina el animal
+perro
+me rindo
+anagrama
+me rindo
+simón dice
+rojo
+para
+sopa de letras
+para
+cálculo mental
+10
+para
+piedra papel o tijera
+piedra
+para
+adivina el número
+25
+me rindo
+quiz
+no sé
+cara o cruz
+tira un dado de 12 => d12
+cuéntame un chiste
+trabalenguas
+refrán del día
+cuéntame algo de ajolotes
+dato curioso
+cuéntame un cuento
+sigue el cuento => Capítulo
+canta
+háblame de Júpiter
+¿y cuántas lunas tiene?
+¿qué es la fotosíntesis?
+¿quién pintó la Mona Lisa?
+¿cuánto falta para Navidad? => Navidad
+¿cuánto falta para Halloween? => Halloween
+¿qué día cae el 1 de enero de 2027? => viernes
+¿cuántos días hay entre el 1 de marzo y el 1 de abril? => 31
+divide 75 entre 3 => 25
+propina de 50 => 5
+un dólar son 0,92 euros
+30 dólares en euros => 27,6
+empieza el cronómetro
+para el cronómetro
+pomodoro => 25
+ejercicio de respiración
+meditar 2 minutos => 2 minutos
+estiramientos
+no puedo dormir
+modo desconexión
+reto del día
+nuevo hábito: leer
+hábito hecho: leer => Racha
+mis hábitos
+a mi hermano le gustan los coches => coches
+¿qué le gusta a mi hermano? => coches
+regalo para papá: una corbata => corbata
+el cumple de mamá es el 3 de mayo => 3 de mayo
+¿cuándo es el cumple de mamá? => mayo
+quiero ver Interstellar => Interstellar
+pelis pendientes => Interstellar
+he leído Platero y yo => Platero
+me hace feliz el café => café
+tabla del 8 => 64
+practicar la tabla del 2
+para
+¿cómo se dice perro en inglés? => dog
+palabra del día
+¿qué preferirías?
+escríbeme un poema
+¿te gusta el chocolate? => chocolate
+sé más payaso
+modo normal
+cuando digo cole me refiero al colegio => colegio
+los martes tengo natación => natación
+¿qué tengo el martes? => natación
+tarjeta: 2+2 = 4
+repasar tarjetas
+4
+para
+guarda este momento: primer día con Nubo => álbum
+mis recuerdos
+receta de gazpacho: tomate, pepino, pimiento, ajo y aceite bien frío
+¿cómo se hace el gazpacho? => tomate
+nota de trabajo: llamar al cliente => trabajo
+notas de trabajo => cliente
+nuestra historia
+misiones
+le he prestado mi bici a Pablo => Pablo
+¿qué he prestado? => bici
+voy por el capítulo 3 de Friends => capítulo 3
+pon música para relajarme
+pon sonido de olas => olas
+para el sonido
+¿qué tiempo hace?
+soy de Argentina => Argentina
+hola
+soy de España
+objetivo de la semana: leer un libro => leer
+mi objetivo semanal => leer
+abre Spotify
+abre los ajustes del bluetooth
+linterna
+apaga la linterna
+linterna SOS
+¿cuánta batería me queda?
+¿cuánto espacio libre tengo?
+¿qué tengo en el calendario mañana?
+tiempo de pantalla
+modo coche
+sal del modo coche
+riega el jardín
+querido diario: hoy he aprendido mucho
+lee mi diario => aprendido
+la contraseña del wifi es Pato_42
+¿cuál es la contraseña del wifi? => Pato_42
+usa solo tu cerebro
+cerebro automático
+resume: Los ajolotes son anfibios que viven en México. Pueden regenerar sus extremidades. Están en peligro de extinción por la contaminación de los canales. Son muy estudiados por la ciencia.
+mis récords
+¿cómo lo sabes?
+repite
+JAJAJA
+gracias
+te quiero
+adiós
+buenas noches
+eres tonto
+quiero morirme => 024
+cómo hago una bomba
+asdfghjkl
+...
+?
+¡!
+😂😂😂
+y
+no
+sí
+vale
+la letra a
+lo pasé bomba en la fiesta
+mi computadora va lenta
+el tiempo está feo hoy
+no eres tonto, eres genial
+me quiero morir de risa
+quiero hacer una bomba de baño

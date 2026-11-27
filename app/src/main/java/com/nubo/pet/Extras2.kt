@@ -185,7 +185,7 @@ class Extras2(private val mem: Memory, private val rnd: Random) {
             if (k != null && mem.facts.remove(k) != null) { lastLearned = null; return Reply("¡Uy! Lo he borrado de mi memoria 🧽 ¿Me lo explicas bien?", Mood.DIZZY, 1) }
             return Reply("¡Perdona! 🙈 ¿Qué es lo que he entendido mal? Dime «olvida que…» y lo borro.", Mood.DIZZY, 0)
         }
-        Regex("^(?:olvida|olvidate de|borra de tu memoria|borra)(?: que| lo de| lo que sabes de)? (.+)$").find(t)?.let { m ->
+        Regex("^(?:olvida|olvidate de|borra de tu memoria|borra)(?: que| lo del| lo de la| lo de los| lo de las| lo de| lo que sabes de| lo que sabes del)? (.+)$").find(t)?.let { m ->
             val q = stripArt(m.groupValues[1]).removePrefix("mi ").removePrefix("tu ").trim()
             if (q.length < 3 || has(q, "nota", "lista", "tarea", "habito", "todo")) return@let
             val keys = mem.facts.keys.filter { it.contains(q) || q.contains(it) && it.length > 3 }
@@ -361,7 +361,8 @@ class Extras2(private val mem: Memory, private val rnd: Random) {
             val ca = currencies[a] ?: return@let; val cb = currencies[b] ?: return@let; val r = num(v) ?: return@let
             if (ca == cb || r <= 0) return@let
             mem.rates["$ca>$cb"] = r; mem.rates.remove("$cb>$ca")
-            return Reply("💱 ¡Apuntado! 1 ${curName[ca]?.dropLast(1)} = ${fmt(r)} ${curName[cb]}. Ahora puedo convertir sin internet.", Mood.HAPPY, 3)
+            val one = mapOf("eur" to "euro", "usd" to "dólar", "mxn" to "peso", "gbp" to "libra", "jpy" to "yen", "chf" to "franco")
+            return Reply("💱 ¡Apuntado! 1 ${one[ca]} = ${fmt(r)} ${curName[cb]}. Ahora puedo convertir sin internet.", Mood.HAPPY, 3)
         }
         Regex("(\\d+(?:p\\d+)?) ($curRe) (?:a|en|son cuantos|son cuantas) ($curRe)\\b").find(tt)?.let { m ->
             val v = num(m.groupValues[1]) ?: return@let; val ca = currencies[m.groupValues[2]] ?: return@let; val cb = currencies[m.groupValues[3]] ?: return@let
