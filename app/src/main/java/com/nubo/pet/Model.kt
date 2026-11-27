@@ -17,6 +17,7 @@ data class Look(
     val scene: Int = 0,
     val outfit: Int = 0,          // disfraz: 0 ninguno, 1 caballero, 2 agente, 3 saltarín, 4 astronauta
     val portalGun: Boolean = true, // usa el lanzaportales de vez en cuando
+    val accessory2: Int = 0,      // segundo accesorio (p. ej. gafas + gorro)
 )
 
 /** Idea de conversación: si [send] es true se envía tal cual; si no, se escribe en la caja para que la completes. */
@@ -109,7 +110,7 @@ object Unlocks {
         "Nada" to 1, "Lazo" to 2, "Sombrero" to 3, "Cascos" to 4, "Antena" to 5, "Corona" to 7,
         "Flor" to 2, "Bufanda" to 3, "Gafas de sol" to 5, "Gorro de fiesta" to 6,
         "Gorro de Papá Noel" to 2, "Gorro de lana" to 2, "Corona de flores" to 3, "Gafas de buceo" to 3,
-        "Calabaza" to 4, "Gorro de dormir" to 2, "Gafas redondas" to 2,
+        "Calabaza" to 4, "Gorro de dormir" to 2, "Gafas redondas" to 2, "Mochila" to 2,
     )
     val eyes = listOf("Redondos" to 1, "Brillantes" to 2, "Puntitos" to 1, "Gafas" to 4, "Estrella" to 6)
     val ears = listOf("Ninguna" to 1, "Gato" to 1, "Conejo" to 2, "Osito" to 3, "Cuernitos" to 6, "Ajolote" to 1)

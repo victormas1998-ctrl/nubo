@@ -94,6 +94,7 @@ fun StyleScreen(vm: PetViewModel) {
         Chooser("Ojos", Unlocks.eyes, look.eyes, lvl) { vm.updateLook(look.copy(eyes = it)) }
         Chooser("Estampado", Unlocks.patterns, look.pattern, lvl) { vm.updateLook(look.copy(pattern = it)) }
         Chooser("Accesorios", Unlocks.accessories, look.accessory, lvl) { vm.updateLook(look.copy(accessory = it)) }
+        Chooser("Segundo accesorio (combínalos)", Unlocks.accessories, look.accessory2, lvl) { vm.updateLook(look.copy(accessory2 = it)) }
         Chooser("Disfraz", Unlocks.outfits, look.outfit, lvl) { vm.updateLook(look.copy(outfit = it)) }
         // 👗 conjuntos favoritos
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -232,6 +233,12 @@ fun StyleScreen(vm: PetViewModel) {
                         .putExtra(android.content.Intent.EXTRA_SUBJECT, "Informe de Nubo").putExtra(android.content.Intent.EXTRA_TEXT, vm.diagnostics())
                     runCatching { shareCtx.startActivity(android.content.Intent.createChooser(send, "Enviar informe")) }
                 }) { Text("📨 Enviar informe de fallos") }
+                vm.importPreview?.let { pv ->
+                    androidx.compose.material3.AlertDialog(onDismissRequest = { vm.cancelImport() }, title = { Text("¿Recuperar esta copia?") },
+                        text = { Text("Contiene: $pv\nSustituirá todo lo que sé ahora.") },
+                        confirmButton = { TextButton(onClick = { vm.confirmImport() }) { Text("Recuperar") } },
+                        dismissButton = { TextButton(onClick = { vm.cancelImport() }) { Text("Cancelar") } })
+                }
                 TextButton(onClick = { confirmWipe = true }) { Text("Borrar memoria y empezar de cero", color = MaterialTheme.colorScheme.error) }
             }
         }

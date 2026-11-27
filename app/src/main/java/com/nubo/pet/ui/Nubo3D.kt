@@ -162,6 +162,7 @@ fun DrawScope.drawNubo3D(
     parts += 0f to { body(look, mood, base, cx, cy, rx, ry, rz, R, yaw, pitch, b, blink, tx, ty, spin, ::s, yawn) }
     // accesorios 3D (cada pieza con su profundidad: lo que queda detrás de la cabeza se tapa)
     accessory3D(parts, seasonalAccessory(look.accessory), R, yaw, pitch, b, ::s)
+    if (look.accessory2 != 0 && look.accessory2 != look.accessory) accessory3D(parts, look.accessory2, R, yaw, pitch, b, ::s)
     outfit3D(parts, look.outfit, cx, cy, R, yaw, ground, ::s)
     if (gadget) portalGun3D(parts, R, ::s)
     parts.sortBy { it.first }
@@ -690,6 +691,17 @@ private fun DrawScope.accessoryExtra(parts: ArrayList<Pair<Float, () -> Unit>>, 
                 if (es[0].nz > 0.05f && es[1].nz > 0.05f) drawLine(if (acc == 13) Color(0xFFFFC107) else Color(0xFF6D4C41),
                     Offset(es[0].x + R * 0.2f * es[0].nz, es[0].y - R * 0.03f), Offset(es[1].x - R * 0.2f * es[1].nz, es[1].y - R * 0.03f), R * 0.045f)
             }
+        }
+        17 -> { // mochila: detrás del cuerpo, con tirantes por delante
+            val c = s(0f, -0.1f)
+            add(-R * 2.5f) {
+                val bx = c.x - yaw * R * 0.6f
+                drawRoundRect(lin(bx - R * 0.6f, 0f, bx + R * 0.6f, 0f, 0f to Color(0xFFFFB74D), 0.5f to Color(0xFFF57C00), 1f to Color(0xFF8D4A00)),
+                    Offset(bx - R * 0.62f, c.y - R * 0.75f), Size(R * 1.24f, R * 1.15f), CR(R * 0.3f))
+                drawRoundRect(Color(0xFFFFCC80), Offset(bx - R * 0.35f, c.y - R * 0.95f), Size(R * 0.7f, R * 0.3f), CR(R * 0.15f))
+            }
+            for (sg in listOf(-1f, 1f)) { val top = s(sg * 0.55f, 0.45f); val bot = s(sg * 0.6f, -0.55f)
+                if (top.nz > 0.1f) add(R * 0.5f) { drawLine(Color(0xFFE65100), Offset(top.x, top.y), Offset(bot.x, bot.y), R * 0.09f, StrokeCap.Round) } }
         }
         14 -> add(R * 2) { // calabaza
             translate(top.x, top.y + R * 0.1f) {

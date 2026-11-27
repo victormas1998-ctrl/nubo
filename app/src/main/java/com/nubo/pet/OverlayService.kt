@@ -156,6 +156,9 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         scope.launch { life() }
         // se gira a mirar cuando te llega una notificación (si tiene acceso a notificaciones)
         onNotification = { pkg -> mainHandler.post { lookAtNotification(pkg) } }
+        // si inclinas mucho el móvil, se resbala hacia el lado de abajo
+        runCatching { val sm = getSystemService(android.hardware.SensorManager::class.java)
+            sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)?.let { sm.registerListener(tiltListener, it, android.hardware.SensorManager.SENSOR_DELAY_NORMAL) } }
         // saluda cuando desbloqueas el móvil
         runCatching { androidx.core.content.ContextCompat.registerReceiver(this, unlockReceiver, IntentFilter(Intent.ACTION_USER_PRESENT), androidx.core.content.ContextCompat.RECEIVER_EXPORTED) }
         scope.launch { watchMedia() }
@@ -165,6 +168,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         registry.currentState = Lifecycle.State.DESTROYED
         scope.cancel()
         onNotification = null
+        runCatching { getSystemService(android.hardware.SensorManager::class.java).unregisterListener(tiltListener) }
         runCatching { unregisterReceiver(unlockReceiver) }
         prefs(this).edit().putLong("alive", 0L).apply()
         runCatching { petView?.let { wm.removeView(it) } }
@@ -196,6 +200,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                 ) { change, d ->
                     change.consume()
                     dragTrack += Triple(petParams.x.toFloat(), petParams.y.toFloat(), android.os.SystemClock.uptimeMillis())
+                    dragLook = (dragLook * 0.7f + (d.x / 30f).coerceIn(-1f, 1f) * 0.3f)   // mira hacia donde lo llevas
                     if (dragTrack.size > 12) dragTrack.removeAt(0)
                     petParams.x = (petParams.x + d.x.toInt()).coerceIn(-dp(20), screenW - petW + dp(20))
                     petParams.y = (petParams.y + d.y.toInt()).coerceIn(-dp(30), screenH - petH)
@@ -235,6 +240,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                     // con música, se pone los cascos (si no lleva otro accesorio)
                     look = if (watching?.isVideo == false && look.accessory == 0) look.copy(accessory = 3) else look,
                     mood = mood, level = level, walking = walking, gadget = gadget,
+                    tiltX = { if (dragging) dragLook * (if (facingRight) -1f else 1f) else 0f },
                     modifier = Modifier.size(dp2((110 * petScale).toInt())).graphicsLayer {
                         rotationZ = rotationDeg
                         scaleX = (if (facingRight) -1f else 1f) * appearScale; scaleY = appearScale
@@ -276,6 +282,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             if (visitUntil > 0L && System.currentTimeMillis() > visitUntil && !dragging) { leaveVisit(); continue }
             if (visitUntil == -1L) { if (busy?.isActive != true && !dragging) leaveVisit(); continue }  // la despedida se interrumpió: otra vez
             if (dragging || busy?.isActive == true) continue
+            if (kotlin.math.abs(tiltX) > 5.5f && !reduceMotion && System.currentTimeMillis() - lastSlide > 20_000) { lastSlide = System.currentTimeMillis(); slide(tiltX > 0); continue }
             val nm = getSystemService(android.app.NotificationManager::class.java)
             if (nm.currentInterruptionFilter > android.app.NotificationManager.INTERRUPTION_FILTER_ALL) { mood = Mood.SLEEPY; continue }
             val now = System.currentTimeMillis()
@@ -303,7 +310,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                 12 -> cornerPeel(appear = false)
                 13 -> peekaboo()
                 14 -> napCorner()
-                15 -> if (Random.nextBoolean()) bubbles() else swing()
+                15 -> when (Random.nextInt(3)) { 0 -> bubbles(); 1 -> swing(); else -> fishing() }
                 16 -> when (Random.nextInt(4)) { 0 -> snackParty(); 1 -> friendVisit(); else -> walkTo(rnd(0, screenW - petW)) }
                 6 -> say(randomLine(), Mood.HAPPY)
                 7 -> if (look.portalGun) portalJump() else say(randomLine(), Mood.HAPPY)
@@ -815,6 +822,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     }
 
     private val dragTrack = mutableListOf<Triple<Float, Float, Long>>()
+    private var dragLook = 0f
     private var chute by mutableFloatStateOf(0f)
 
     /** Lanzado con un gesto rápido: vuela, rebota en los bordes y en el suelo. */
@@ -916,6 +924,37 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         } finally { removeTemp(v) }
     }
 
+    /** Pesca: lanza una caña desde arriba y saca algo (o nada). */
+    private fun fishing() = action {
+        say("🎣 ¡Voy a pescar!", Mood.EXCITED)
+        val w = dp(60); val h = dp(60)
+        var line by mutableFloatStateOf(0f)
+        val hx = petParams.x + petW / 2 - w / 2
+        val p = params(w, screenH).apply { x = hx; y = 0 }
+        val catchE = listOf("🐟", "🐠", "👢", "🪱", "⭐", "🦀", "").random()
+        var shown by androidx.compose.runtime.mutableStateOf("")
+        val v = compose {
+            Canvas(Modifier.fillMaxSize()) {
+                val endY = (groundY - dp(30)).toFloat() * line
+                drawLine(Color.White.copy(alpha = 0.85f), Offset(size.width / 2, 0f), Offset(size.width / 2, endY), 2f)
+                drawArc(Color(0xFFB0BEC5), 0f, 180f, false, Offset(size.width / 2 - 8f, endY - 4f), androidx.compose.ui.geometry.Size(16f, 16f), style = androidx.compose.ui.graphics.drawscope.Stroke(3f))
+            }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                if (shown.isNotEmpty()) Text(shown, fontSize = 30.sp, modifier = Modifier.graphicsLayer { translationY = (groundY - dp(30)).toFloat() * line })
+            }
+        }
+        if (!addTemp(v, p)) return@action
+        try {
+            tween(1200, easeOut) { line = it }
+            delay(Random.nextLong(1200, 2600)); say("¡Ha picado algo! 😮", Mood.CURIOUS)
+            shown = catchE
+            tween(900) { line = 1 - it * 0.95f }
+            say(when (catchE) { "👢" -> "¡Una bota! 😂 Esto no se come"; "" -> "Nada… ¡el pez era más listo que yo! 😅"; "⭐" -> "¡Una estrella de mar! ⭐ La devuelvo al agua"
+                else -> "¡He pescado $catchE! Y lo devuelvo al agua, que somos amigos 💙" }, Mood.EXCITED)
+            delay(1500)
+        } finally { removeTemp(v) }
+    }
+
     /** Fiesta de galletas: varias a la vez. */
     private fun snackParty() = action(needsGround = false) {
         say("🎉 ¡FIESTA DE GALLETAS! ¡Atrápalas todas!", Mood.EXCITED)
@@ -947,6 +986,20 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     }
 
     private var visitStart = 0L
+    @Volatile private var tiltX = 0f
+    private var lastSlide = 0L
+    private val tiltListener = object : android.hardware.SensorEventListener {
+        override fun onSensorChanged(e: android.hardware.SensorEvent) { tiltX = tiltX * 0.8f + e.values[0] * 0.2f }
+        override fun onAccuracyChanged(s: android.hardware.Sensor?, a: Int) {}
+    }
+
+    /** Se resbala hacia el lado que has bajado. */
+    private fun slide(toLeft: Boolean) = action {
+        say(listOf("¡Que me resbalooo! 😱", "¡Wiii, tobogán! 🛝", "¡Eh, no inclines tanto! 😵").random(), Mood.DIZZY)
+        facingRight = !toLeft
+        moveTo(if (toLeft) 0 else screenW - petW, groundY, 260, easeOut)
+        delay(800)
+    }
 
     private fun tap() {
         // si juegas con él durante una visita, se queda un poco más (hasta 4 min en total)

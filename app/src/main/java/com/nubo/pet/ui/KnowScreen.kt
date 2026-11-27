@@ -28,6 +28,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -139,6 +141,10 @@ private fun Learned(vm: PetViewModel) {
 @Composable
 private fun ObjectsList(vm: PetViewModel) {
     val objs = vm.objects()
+    var photoFor by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
+        val k = photoFor; if (uri != null && k != null) vm.setObjectPhoto(k, uri); photoFor = null
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Text("Objetos que ${vm.look.name} vigila por ti. Dile «dejé las llaves en el cajón» y aparecerán aquí.",
@@ -147,10 +153,15 @@ private fun ObjectsList(vm: PetViewModel) {
         items(objs, key = { "o" + it.first }) { (k, where) ->
             Card(Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val bmp = remember(k, vm.photoStamp) { vm.objectPhoto(k) }
+                    if (bmp != null) androidx.compose.foundation.Image(bmp, contentDescription = "Foto de $k",
+                        modifier = Modifier.size(52.dp).padding(end = 8.dp).clip(RoundedCornerShape(10.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                     Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
                         Text("🔑 ${k.replaceFirstChar { it.uppercase() }}", fontWeight = FontWeight.Bold)
                         Text(where, style = MaterialTheme.typography.bodySmall)
                     }
+                    IconButton(onClick = { vm.internalNavigation(); photoFor = k
+                        picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("📷") }
                     IconButton(onClick = { vm.forgetObject(k) }) { Text("🗑️") }
                 }
             }

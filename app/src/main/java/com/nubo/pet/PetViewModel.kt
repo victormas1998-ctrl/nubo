@@ -27,6 +27,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.File
+import androidx.compose.ui.graphics.asImageBitmap
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlin.random.Random
@@ -92,6 +93,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     var sceneAmbient by mutableStateOf(mem.count("sceneAmbient") == 1); private set
     var photoStamp by mutableIntStateOf(0); private set
     var leftHanded by mutableStateOf(mem.count("leftHanded") == 1); private set
+    val gardenFlowers: Int get() { memVersion; return mem.count("garden") }
     @Suppress("unused") private val fxInit = run { SoundFx.volume = fxVolume / 100f }
     // ---- tanda 9: cuidados
     /** Suciedad 0..100: sube con el tiempo y al explorar; el baño la quita. */
@@ -224,6 +226,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
             thinking = false
             happiness = (happiness + 2f).coerceAtMost(100f)
             say(r.text, r.mood)
+            if (r.text.startsWith("📖 Capítulo") && !quiet) { SoundFx.bubble(); SoundFx.squeak() }   // cuento con efectos
             r.fx?.let { fx.tryEmit(it) }
             gainXp(r.xp)
             r.action?.let { handle(it) }
@@ -696,6 +699,19 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         }.getOrNull().orEmpty()
         val d = if (off == 0) "hoy" else "mañana"
         say(if (items.isEmpty()) "📅 No tienes nada en el calendario para $d. ¡Día libre! 🎉" else "📅 Para $d tienes:\n" + items.joinToString("\n") { "• $it" }, Mood.HAPPY)
+    }
+
+    /** Foto de un objeto (para encontrarlo mejor): se guarda reducida dentro de la app. */
+    private fun objFile(k: String) = File(getApplication<Application>().filesDir, "obj_${norm(k).hashCode().toUInt()}.jpg")
+    fun objectPhoto(k: String): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
+        objFile(k).takeIf { it.exists() }?.let { android.graphics.BitmapFactory.decodeFile(it.path)?.asImageBitmap() }
+    }.getOrNull()
+    fun setObjectPhoto(k: String, uri: Uri) = viewModelScope.launch {
+        val ctx = getApplication<Application>()
+        val ok = withContext(Dispatchers.IO) { runCatching {
+            val bmp = ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }) } ?: return@runCatching false
+            objFile(k).outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) }; true }.getOrDefault(false) }
+        if (ok) { photoStamp++; say("📷 ¡Foto de «$k» guardada! Así sabrás exactamente cómo es y dónde estaba.", Mood.HAPPY) }
     }
 
     /** Foto propia de fondo: se reduce y se guarda dentro de la app. */
@@ -1220,6 +1236,17 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         val text = withContext(Dispatchers.IO) { runCatching { app.contentResolver.openInputStream(uri)?.bufferedReader()?.readText() }.getOrNull() }
         if (text == null || !text.trimStart().startsWith("{") || !text.contains("\"look\"")) { say("Ese archivo no parece una copia mía 🤔", Mood.CURIOUS); return@launch }
+        // vista previa: qué contiene antes de sustituir lo actual
+        val preview = runCatching { val o = org.json.JSONObject(text)
+            "«${o.optJSONObject("look")?.optString("name") ?: "Nubo"}» · ${o.optInt("xp")} XP · ${o.optJSONObject("facts")?.length() ?: 0} datos · ${o.optJSONArray("places")?.length() ?: 0} sitios" }.getOrDefault("copia")
+        pendingImport = text; importPreview = preview
+    }
+    var importPreview by mutableStateOf<String?>(null); private set
+    private var pendingImport: String? = null
+    fun cancelImport() { importPreview = null; pendingImport = null }
+    fun confirmImport() = viewModelScope.launch {
+        val app = getApplication<Application>(); val text = pendingImport ?: return@launch
+        importPreview = null; pendingImport = null
         withContext(Dispatchers.IO) { File(app.filesDir, "nubo.json").writeText(text) }
         say("📦 ¡Copia recuperada! Me reinicio un segundito…", Mood.EXCITED)
         delay(1200)

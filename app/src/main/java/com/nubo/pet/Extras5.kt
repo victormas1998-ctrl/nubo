@@ -66,6 +66,37 @@ class Extras5(private val mem: Memory, private val rnd: Random) {
         // 📱 tiempo de pantalla
         if (has(t, "tiempo de pantalla", "cuanto he usado el movil", "cuanto tiempo llevo con el movil", "cuanto uso el movil"))
             return Reply("📱 Miro cuánto has usado el móvil hoy…", Mood.CURIOUS, 0, PetAction.ScreenTime)
+        // 🧠 qué cerebro usar
+        Regex("^(?:usa solo tu cerebro|no uses claude|solo tu cerebro|cerebro propio)$").find(t)?.let { mem.counters["brainPref"] = 1
+            return Reply("🧠 Vale: solo usaré mi cerebro propio (nada sale del móvil salvo que me digas «pregúntale a Claude»).", Mood.HAPPY, 1) }
+        Regex("^(?:usa claude primero|prefiero claude|pregunta primero a claude)$").find(t)?.let { mem.counters["brainPref"] = 2
+            return Reply("🧠 Entendido: si no sé algo, preguntaré primero a Claude (si hay clave e internet).", Mood.HAPPY, 1) }
+        Regex("^(?:cerebro automatico|modo automatico de cerebro|usa cualquier cerebro)$").find(t)?.let { mem.counters["brainPref"] = 0
+            return Reply("🧠 Modo automático: mi cerebro, luego el cerebro local y luego Claude.", Mood.HAPPY, 1) }
+        // 📶 contraseña del wifi (solo en tu móvil)
+        Regex("^(?:la )?(?:contrasena|clave) del (?:wifi|wi fi) (?:de casa )?es (.+)$").find(t)?.let { m ->
+            mem.lists["wifi"] = arrayListOf(raw.substringAfterLast(" es ").trim())
+            return Reply("📶 Guardada (solo en tu móvil). Pregúntame «¿cuál es la clave del wifi?» cuando venga visita.", Mood.HAPPY, 1)
+        }
+        if (Regex("(?:cual es|dime) la (?:contrasena|clave) del (?:wifi|wi fi)").containsMatchIn(t))
+            return Reply(mem.lists["wifi"]?.firstOrNull()?.let { "📶 La clave del wifi es: $it" } ?: "No me has dicho la clave del wifi 🤔", Mood.HAPPY, 0)
+        // 📔 diario escrito (o dictado con el micro)
+        Regex("^(?:querido diario|escribe en mi diario|apunta en mi diario):? (.{3,})$").find(t)?.let { m ->
+            mem.list("diarioTexto") += "${today.toEpochDay()}|${raw.substringAfter(':', "").ifBlank { orig(m, 1) }.trim().take(800)}"
+            return Reply("📔 Guardado en tu diario. Puedes dictármelo con el 🎤 cuando quieras. Di «lee mi diario» para releerlo.", Mood.LOVE, 3)
+        }
+        if (has(t, "lee mi diario", "leer mi diario", "que escribi en mi diario")) {
+            val l = mem.lists["diarioTexto"].orEmpty()
+            return if (l.isEmpty()) Reply("📔 Tu diario está vacío. Empieza con «querido diario: …».", Mood.CURIOUS, 0)
+            else Reply("📔 Tu diario:\n" + l.takeLast(5).joinToString("\n\n") { e -> "${LocalDate.ofEpochDay(e.substringBefore('|').toLong())}: ${e.substringAfter('|')}" }, Mood.LOVE, 0)
+        }
+        // 🌱 jardín de Nubo: riégalo cada día y crecen flores en el prado
+        if (has(t, "riega el jardin", "regar el jardin", "riego el jardin", "vamos a regar")) {
+            val d = today.toEpochDay().toInt()
+            if (mem.count("gardenDay") == d) return Reply("🌱 ¡Hoy ya lo hemos regado! Mañana más 💧", Mood.HAPPY, 0)
+            mem.counters["gardenDay"] = d; val n = mem.inc("garden")
+            return Reply("💧 ¡Jardín regado! Ya tiene ${n} flor${if (n == 1) "" else "es"} 🌸 (las verás en el escenario «Prado»)", Mood.EXCITED, 3, fx = Fx.HEARTS)
+        }
         // 🌎 tu país
         Regex("^(?:soy|vivo en|soy de) (espana|mexico|argentina|colombia)$").find(t)?.let { m ->
             val r = listOf("espana", "mexico", "argentina", "colombia").indexOf(m.groupValues[1])

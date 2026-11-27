@@ -73,6 +73,11 @@ fun MapScreen(vm: PetViewModel) {
                     Column(Modifier.weight(1f)) {
                         Text("Hacia «${target.name}»", fontWeight = FontWeight.Bold)
                         val mins = (res[0] / 1.3f / 60f).toInt()   // andando, ~4,7 km/h
+                        // pista frío / caliente según te acercas o te alejas
+                        val prevDist = androidx.compose.runtime.remember(target) { floatArrayOf(res[0]) }
+                        val lastHint = androidx.compose.runtime.remember(target) { arrayOf("") }
+                        when { res[0] < prevDist[0] - 3f -> { lastHint[0] = "🔥 ¡Caliente!"; prevDist[0] = res[0] }; res[0] > prevDist[0] + 3f -> { lastHint[0] = "🧊 ¡Frío!"; prevDist[0] = res[0] } }
+                        if (lastHint[0].isNotEmpty()) Text(lastHint[0], style = MaterialTheme.typography.labelLarge)
                         Text(distText(res[0]) + " · " + (if (mins < 1) "ya casi" else "unos $mins min andando") + " · " + (if (vm.sensors.hasCompass) "sigue la flecha" else "sin brújula: usa el mapa"),
                             style = MaterialTheme.typography.bodySmall)
                     }

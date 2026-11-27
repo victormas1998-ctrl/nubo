@@ -124,7 +124,7 @@ fun HomeScreen(vm: PetViewModel) {
                 Modifier.fillMaxWidth().weight(0.46f).padding(horizontal = 10.dp).clip(RoundedCornerShape(28.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                SceneBackground(vm.look.scene, vm.level, Modifier.fillMaxSize(), vm.rainingNow, vm.photoStamp) { vm.sensors.tiltX.floatValue }
+                SceneBackground(vm.look.scene, vm.level, Modifier.fillMaxSize(), vm.rainingNow, vm.photoStamp, vm.gardenFlowers) { vm.sensors.tiltX.floatValue }
                 WanderingNubo(vm, Modifier.fillMaxSize())
                 SpeechBubble(bubble, Modifier.align(Alignment.TopCenter).padding(10.dp))
                 if (vm.thinking) Surface(Modifier.align(Alignment.BottomCenter).padding(8.dp), shape = RoundedCornerShape(12.dp), color = Color.Black.copy(alpha = 0.35f)) {

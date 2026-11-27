@@ -25,7 +25,7 @@ import kotlin.math.sin
 
 /** Fondo animado independiente, para que Nubo pueda pasear por encima. El suelo coincide con el de [Creature]. */
 @Composable
-fun SceneBackground(scene: Int, level: Int, modifier: Modifier = Modifier, raining: Boolean = false, photoStamp: Int = 0, tilt: () -> Float = { 0f }) {
+fun SceneBackground(scene: Int, level: Int, modifier: Modifier = Modifier, raining: Boolean = false, photoStamp: Int = 0, garden: Int = 0, tilt: () -> Float = { 0f }) {
     // 📷 «Mi foto»: tu foto de fondo, un poco oscurecida para que Nubo destaque
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val photo = androidx.compose.runtime.remember(scene, photoStamp) {
@@ -41,7 +41,7 @@ fun SceneBackground(scene: Int, level: Int, modifier: Modifier = Modifier, raini
             val w = (photo.width * sc).toInt(); val h = (photo.height * sc).toInt()
             drawImage(photo, dstOffset = androidx.compose.ui.unit.IntOffset(((size.width - w) / 2).toInt(), ((size.height - h) / 2).toInt()), dstSize = androidx.compose.ui.unit.IntSize(w, h))
             drawRect(Color.Black.copy(alpha = 0.18f), size = size)
-        } else drawScene(scene, java.time.LocalTime.now().hour, clock.value, center.y + r, raining)
+        } else drawScene(scene, java.time.LocalTime.now().hour, clock.value, center.y + r, raining, garden)
     }
 }
 
@@ -50,7 +50,7 @@ fun SceneBackground(scene: Int, level: Int, modifier: Modifier = Modifier, raini
  * 0 Cielo real (cambia con la hora: día, atardecer, noche con luna y estrellas), 1 Prado, 2 Playa, 3 Espacio, 4 Bosque, 5 Nieve.
  * [time] en segundos, para nubes, olas, estrellas que titilan, luciérnagas y copos.
  */
-fun DrawScope.drawScene(scene: Int, hour: Int, time: Float, groundY: Float, raining: Boolean = false) {
+fun DrawScope.drawScene(scene: Int, hour: Int, time: Float, groundY: Float, raining: Boolean = false, garden: Int = 0) {
     val W = size.width; val H = size.height
     fun sky(vararg c: Long) = drawRect(Brush.verticalGradient(c.map { Color(it) }, 0f, groundY), size = size)
     fun hash(i: Int, k: Double) = abs((sin(i * k) * 43758.5453) % 1.0).toFloat()
@@ -147,8 +147,8 @@ fun DrawScope.drawScene(scene: Int, hour: Int, time: Float, groundY: Float, rain
             cloud(((time * 7 + W * 0.6f) % (W + 200)) - 100, H * 0.32f, H * 0.035f)
             hills(0xFF8FD16F, 0xFF76BF5B)
             val petals = listOf(Color(0xFFFF8FAB), Color.White, Color(0xFFFFD23F))
-            for (i in 0 until 9) {
-                val fx = ((i * 0.113f + 0.05f) % 1f) * W; val fy = groundY + H * 0.02f + (i % 3) * H * 0.03f
+            for (i in 0 until 9 + garden.coerceAtMost(40)) {   // las flores del jardín que regáis juntos
+                val fx = ((i * 0.113f + 0.05f) % 1f) * W; val fy = groundY + H * 0.02f + (i % 4) * H * 0.025f
                 for (a in 0 until 5) {
                     val ang = Math.toRadians(a * 72.0)
                     drawCircle(petals[i % 3], 3.5f, Offset(fx + cos(ang).toFloat() * 4.5f, fy + sin(ang).toFloat() * 4.5f))

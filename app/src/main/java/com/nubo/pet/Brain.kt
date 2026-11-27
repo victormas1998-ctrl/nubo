@@ -67,7 +67,9 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
             return Reply("Decía: " + lastText!!, Mood.HAPPY, 0)
         val before = mem.facts.keys.toSet()
         val objBefore = HashMap(mem.objects)
-        var r = respondInner(raw, ctx)
+        // «¿y cuántos habitantes tiene?» → se refiere a lo último de lo que hablamos
+        val follow = if (lastTopic != null && Regex("^y (que|cual|cuanto|cuantos|cuantas|donde|cuando|como|quien|por que)\\b").containsMatchIn(t0)) "$raw de $lastTopic" else raw
+        var r = respondInner(follow, ctx)
         // historial de dónde estuvo cada objeto
         objBefore.forEach { (k, v) -> val now = mem.objects[k]; if (now != null && now != v) mem.list("objhist:${norm(k)}").let { if (it.lastOrNull() != v) it += v } }
         (r.action as? PetAction.Alarm)?.let { a -> mem.list("alarmas") += "%02d:%02d · %s".format(a.hour, a.minute, java.time.LocalDate.now()) }
@@ -240,7 +242,7 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         }
         Regex("^(?:preguntale a claude|pregunta a claude|claude|consulta a claude|busca en internet)(?: que| sobre| si)? (.+)$").find(t)?.let { m ->
             val q = inp.g(m, 1)
-            return viaClaude(q, ctx) ?: Reply("No puedo hablar con Claude ahora 📵 Necesito internet y una clave de API (en «Estilo» → «Ayuda de Claude»).", Mood.SAD, 0)
+            return viaClaude(q, ctx, explicit = true) ?: Reply("No puedo hablar con Claude ahora 📵 Necesito internet y una clave de API (en «Estilo» → «Ayuda de Claude»).", Mood.SAD, 0)
         }
 
         // --- contexto: «¿y eso qué es?», «cuéntame más», «¿por qué?» se refieren a lo último que hablamos
@@ -834,8 +836,9 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         return Reply(pick("📚 ", "¡Esto lo sé! ", "Según mi enciclopedia: ", "🤓 ") + e.answer, Mood.EXCITED, 2, fx = Fx.STARS)
     }
 
-    private suspend fun viaClaude(q: String, ctx: Ctx, learnKey: String? = null): Reply? {
+    private suspend fun viaClaude(q: String, ctx: Ctx, learnKey: String? = null, explicit: Boolean = false): Reply? {
         val ask = askClaude ?: return null
+        if (mem.count("brainPref") == 1 && !explicit) return null   // «usa solo tu cerebro»
         mem.list("claudeLog") += "${java.time.LocalDate.now()}: ${q.take(80)}"   // registro de lo que se envía
         val context = buildString {
             mem.userName?.let { append("El humano se llama $it. ") }
@@ -888,6 +891,8 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
 
     private suspend fun askLlm(raw: String, ctx: Ctx): Reply? {
         if (!llm.ready) return null
+        val pref = mem.count("brainPref")
+        if (pref == 1 || (pref == 2 && askClaude != null)) return null   // solo cerebro propio · o Claude primero
         val qw = norm(raw).split(' ').filter { it.length > 3 }.toSet()
         val known = mem.facts.entries.sortedByDescending { e -> e.key.split(' ').count { it in qw } }.take(8)
             .joinToString("\n") { "- " + it.value.say() }

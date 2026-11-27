@@ -129,6 +129,13 @@ class NuboJob : JobService() {
                         "¿Por qué el libro de mates está triste? Porque tiene muchos problemas 📘", "¿Qué le dice una iguana a su hermana gemela? Somos iguanitas 🦎",
                         "¿Qué hace un ajolote en una fiesta? ¡Regenera el ambiente! 🦎🎉", "¿Cuál es el café más peligroso? El ex-preso ☕",
                         "¿Qué le dijo el pato a la pata? Vamos a empatarnos 🦆").random())
+                // 🧍 pausa activa: si llevas casi toda la última hora con el móvil
+                if (!quiet && Explorer.hasUsageAccess(ctx) && once("pause", "$today-${t.hour / 2}")) {
+                    val usm = ctx.getSystemService(android.app.usage.UsageStatsManager::class.java)
+                    val used = runCatching { usm.queryAndAggregateUsageStats(now - 3_600_000L, now).values.sumOf { it.totalTimeInForeground } }.getOrDefault(0L)
+                    if (used > 50 * 60_000L) note("🧍 ¡Pausa activa!", "Llevas casi una hora con el móvil. Levántate, estira y mira por la ventana un minuto. $name te espera 🦎")
+                    else p.edit().remove("pause").apply()
+                }
                 // 🥱 se aburre (más de 8 h sin verte, una vez al día)
                 if (!quiet && now - mem.lastSeen in 8 * 3_600_000L..24 * 3_600_000L && minute in 12 * 60 until 20 * 60 && once("bored", today.toString()))
                     note("🥱 $name se aburre…", listOf("¿Jugamos al ahorcado?", "Tengo un trabalenguas nuevo para ti 😝", "¿Me cuentas algo?").random())
