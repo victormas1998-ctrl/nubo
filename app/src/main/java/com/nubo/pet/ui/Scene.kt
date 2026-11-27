@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -62,20 +63,57 @@ fun DrawScope.drawScene(scene: Int, hour: Int, time: Float, groundY: Float) {
     fun tri(c: Color, x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) =
         drawPath(Path().apply { moveTo(x1, y1); lineTo(x2, y2); lineTo(x3, y3); close() }, c)
 
-    var s = scene
+    val today = java.time.LocalDate.now()
+    var s = if (scene == 10) 1 + today.dayOfYear % 9 else scene     // sorpresa diaria
+    // ---- efectos de temporada encima de cualquier escenario (se dibujan al final)
+    val md = today.monthValue * 100 + today.dayOfMonth
+    val night = hour >= 21 || hour < 6
+    fun seasonal() {
+        if (s in setOf(0, 1, 4, 7) && (today.monthValue == 12 || today.monthValue <= 2)) for (i in 0 until 30) {   // nieve en invierno
+            val x = ((i * 0.193f) % 1f) * W + sin(time * 0.8f + i) * 8f
+            val y = ((i * 0.083f + time * 0.03f * (1 + i % 3) / 2f) % 1f) * groundY
+            drawCircle(Color.White.copy(alpha = 0.85f), 1.6f + (i % 3), Offset(x, y))
+        }
+        if (today.monthValue == 12) {   // luces de Navidad
+            val n = 12
+            drawPath(Path().apply { moveTo(0f, H * 0.04f); for (k in 1..n) quadraticTo(W * (k - 0.5f) / n, H * 0.075f, W * k / n, H * 0.04f) }, Color(0xFF2E7D32), style = Stroke(2f))
+            val cols = listOf(Color(0xFFFF5252), Color(0xFFFFD740), Color(0xFF69F0AE), Color(0xFF40C4FF))
+            for (k in 0 until n) { val on = ((time * 2).toInt() + k) % 2 == 0
+                drawCircle(cols[k % cols.size].copy(alpha = if (on) 1f else 0.35f), 4.5f, Offset(W * (k + 0.5f) / n, H * 0.062f)) }
+        }
+        if (md in 1025..1031) for (i in 0 until 3) {   // murciélagos de Halloween
+            val x = ((time * 0.05f + i * 0.33f) % 1f) * W; val y = H * (0.12f + i * 0.07f) + sin(time * 3 + i) * H * 0.02f
+            val f = sin(time * 14 + i) * 6f
+            drawPath(Path().apply { moveTo(x - 14f, y - f); quadraticTo(x - 6f, y + 2f, x, y); quadraticTo(x + 6f, y + 2f, x + 14f, y - f); quadraticTo(x, y + 8f, x - 14f, y - f) }, Color(0xFF2B2440))
+        }
+        if (night && s in setOf(0, 3)) {   // estrella fugaz de vez en cuando
+            val t = time % 9f
+            if (t < 1.2f) { val k = t / 1.2f; val x0 = W * (0.15f + 0.5f * ((time / 9f).toInt() % 3) / 3f)
+                drawLine(Brush.linearGradient(listOf(Color.Transparent, Color.White), Offset(x0 + k * W * 0.3f - 60f, H * 0.1f + k * H * 0.12f - 25f), Offset(x0 + k * W * 0.3f, H * 0.1f + k * H * 0.12f)),
+                    Offset(x0 + k * W * 0.3f - 60f, H * 0.1f + k * H * 0.12f - 25f), Offset(x0 + k * W * 0.3f, H * 0.1f + k * H * 0.12f), 2.5f) }
+        }
+    }
+    /** Luna en su fase real (calculada con la fecha, sin internet). */
+    fun moon(c: Offset, r: Float, skyColor: Color) {
+        val days = (System.currentTimeMillis() / 86_400_000.0) - 10962.76   // luna nueva del 6-1-2000
+        val ph = ((days % 29.530588853) / 29.530588853).toFloat().let { if (it < 0) it + 1 else it }
+        val lit = if (ph < 0.5f) ph * 2 else (1 - ph) * 2
+        drawCircle(Color(0xFFFFF3C4), r, c)
+        val off = lit * 2 * r * (if (ph < 0.5f) -1 else 1)
+        if (lit < 0.98f) drawCircle(skyColor, r * 1.02f, Offset(c.x + off, c.y))
+    }
     if (scene == 0) {
         val night = hour >= 21 || hour < 6
         val dusk = hour in 18..20 || hour in 6..7
         if (night) {
             sky(0xFF0B1030, 0xFF1E2A6B, 0xFF3B3F95); stars(40, 0.17)
-            drawCircle(Color(0xFFFFF3C4), H * 0.06f, Offset(W * 0.8f, H * 0.18f))
-            drawCircle(Color(0xFF1A2459), H * 0.055f, Offset(W * 0.8f + H * 0.025f, H * 0.17f))
-            hills(0xFF1F3A3A, 0xFF24503F); return
+            moon(Offset(W * 0.8f, H * 0.18f), H * 0.06f, Color(0xFF151D52))
+            hills(0xFF1F3A3A, 0xFF24503F); seasonal(); return
         }
         if (dusk) {
             sky(0xFFFF9A8B, 0xFFFECFEF, 0xFFFFD9A0)
             drawCircle(Color(0xE6FFC85A), H * 0.08f, Offset(W * 0.78f, groundY - H * 0.12f))
-            hills(0xFF6FAF6A, 0xFF5E9C5A); return
+            hills(0xFF6FAF6A, 0xFF5E9C5A); seasonal(); return
         }
         s = 1
     }
@@ -141,5 +179,56 @@ fun DrawScope.drawScene(scene: Int, hour: Int, time: Float, groundY: Float) {
                 drawCircle(Color.White.copy(alpha = 0.95f), 2f + (i % 3), Offset(x, y))
             }
         }
+        6 -> { // acuario: agua, plantas que se mecen, burbujas y grava
+            drawRect(Brush.verticalGradient(listOf(Color(0xFF6FD3F5), Color(0xFF2B9ED6), Color(0xFF15628F)), 0f, H), size = size)
+            for (i in 0 until 5) drawRect(Color.White.copy(alpha = 0.06f), Offset(W * (0.1f + i * 0.2f) + sin(time + i) * 10f, 0f), Size(W * 0.05f, groundY))
+            for (i in 0 until 7) {
+                val x = W * (0.05f + i * 0.15f); val hgt = H * (0.18f + (i % 3) * 0.07f); val sway = sin(time * 1.3f + i) * 14f
+                drawPath(Path().apply { moveTo(x, groundY); quadraticTo(x + sway, groundY - hgt * 0.5f, x + sway * 1.4f, groundY - hgt) }, Color(if (i % 2 == 0) 0xFF2E9E5B else 0xFF4CC17A), style = Stroke(9f, cap = StrokeCap.Round))
+            }
+            for (i in 0 until 14) { val y = groundY - ((time * 30f + i * 53f) % groundY); val x = W * ((i * 0.137f) % 1f) + sin(time * 2 + i) * 6f
+                drawCircle(Color.White.copy(alpha = 0.55f), 3f + i % 3, Offset(x, y), style = Stroke(1.5f)) }
+            drawRect(Color(0xFFD7C49E), Offset(0f, groundY - H * 0.01f), Size(W, H))
+            for (i in 0 until 40) drawCircle(listOf(Color(0xFFB59A6A), Color(0xFFEEDFC0), Color(0xFF9C8256))[i % 3], 3f, Offset(W * ((i * 0.071f) % 1f), groundY + H * 0.01f + (i % 4) * H * 0.02f))
+        }
+        7 -> { // lago al atardecer
+            sky(0xFF2B1B54, 0xFFB24A7A, 0xFFFFA45C)
+            drawCircle(Color(0xFFFFD27F), H * 0.09f, Offset(W * 0.5f, groundY - H * 0.12f))
+            drawPath(Path().apply { moveTo(0f, groundY - H * 0.12f); quadraticTo(W * 0.25f, groundY - H * 0.24f, W * 0.45f, groundY - H * 0.12f); lineTo(0f, groundY - H * 0.12f) }, Color(0xFF3A2350))
+            drawPath(Path().apply { moveTo(W * 0.55f, groundY - H * 0.12f); quadraticTo(W * 0.8f, groundY - H * 0.28f, W, groundY - H * 0.12f); lineTo(W * 0.55f, groundY - H * 0.12f) }, Color(0xFF2E1C44))
+            drawRect(Brush.verticalGradient(listOf(Color(0xFFE07A5F), Color(0xFF3D2C5E)), groundY - H * 0.12f, groundY), Offset(0f, groundY - H * 0.12f), Size(W, H * 0.12f))
+            for (i in 0 until 6) drawLine(Color(0xFFFFD27F).copy(alpha = 0.6f), Offset(W * 0.5f - W * (0.12f - i * 0.015f), groundY - H * (0.1f - i * 0.016f)),
+                Offset(W * 0.5f + W * (0.12f - i * 0.015f) + sin(time * 2 + i) * 6f, groundY - H * (0.1f - i * 0.016f)), 3f)
+            drawRect(Color(0xFF4E3B2A), Offset(0f, groundY - H * 0.005f), Size(W, H))
+        }
+        8 -> { // cueva de cristales que brillan
+            drawRect(Brush.verticalGradient(listOf(Color(0xFF120D24), Color(0xFF2A1F4A), Color(0xFF1B1433)), 0f, H), size = size)
+            val cols = listOf(Color(0xFF7CF4FF), Color(0xFFD38CFF), Color(0xFF8CFFB4), Color(0xFFFF9CE0))
+            for (i in 0 until 9) {
+                val x = W * ((i * 0.117f + 0.03f) % 1f); val top = i % 2 == 0; val hgt = H * (0.08f + (i % 3) * 0.04f)
+                val glow = 0.55f + 0.45f * abs(sin(time * 1.5f + i))
+                val c = cols[i % cols.size].copy(alpha = glow)
+                if (top) tri(c, x - 12f, 0f, x + 12f, 0f, x, hgt) else tri(c, x - 14f, groundY, x + 14f, groundY, x, groundY - hgt)
+                drawCircle(cols[i % cols.size].copy(alpha = 0.15f * glow), hgt * 0.8f, Offset(x, if (top) hgt * 0.5f else groundY - hgt * 0.5f))
+            }
+            drawRect(Color(0xFF2A2140), Offset(0f, groundY - H * 0.005f), Size(W, H))
+        }
+        9 -> { // fondo marino con peces que pasan
+            drawRect(Brush.verticalGradient(listOf(Color(0xFF0E6BA8), Color(0xFF0A3D6B), Color(0xFF061E3A)), 0f, H), size = size)
+            for (i in 0 until 4) {
+                val dir = if (i % 2 == 0) 1 else -1
+                val x = ((time * (18f + i * 6f) * dir + i * W * 0.3f) % (W + 80f) + W + 80f) % (W + 80f) - 40f
+                val y = H * (0.15f + i * 0.12f); val c = listOf(Color(0xFFFFB74D), Color(0xFFFF8A80), Color(0xFF80DEEA), Color(0xFFFFF176))[i]
+                drawOval(c, Offset(x - 16f, y - 8f), Size(32f, 16f))
+                tri(c, x - dir * 14f, y, x - dir * 26f, y - 9f, x - dir * 26f, y + 9f)
+                drawCircle(Color(0xFF263238), 2f, Offset(x + dir * 9f, y - 2f))
+            }
+            for (i in 0 until 10) { val y = groundY - ((time * 25f + i * 61f) % groundY); drawCircle(Color.White.copy(alpha = 0.4f), 2.5f + i % 3, Offset(W * ((i * 0.19f) % 1f), y), style = Stroke(1.2f)) }
+            drawRect(Color(0xFFC9B27C), Offset(0f, groundY - H * 0.01f), Size(W, H))
+            drawPath(starPath(W * 0.15f, groundY + H * 0.05f, 11f, 4.5f), Color(0xFFFF7043))
+            for (i in 0 until 3) { val x = W * (0.6f + i * 0.12f)
+                drawPath(Path().apply { moveTo(x, groundY); quadraticTo(x + sin(time + i) * 10f, groundY - H * 0.08f, x + sin(time + i) * 14f, groundY - H * 0.15f) }, Color(0xFFE57373), style = Stroke(7f, cap = StrokeCap.Round)) }
+        }
     }
+    seasonal()
 }

@@ -95,12 +95,16 @@ object Unlocks {
     val accessories = listOf(
         "Nada" to 1, "Lazo" to 2, "Sombrero" to 3, "Cascos" to 4, "Antena" to 5, "Corona" to 7,
         "Flor" to 2, "Bufanda" to 3, "Gafas de sol" to 5, "Gorro de fiesta" to 6,
+        "Gorro de Papá Noel" to 2, "Gorro de lana" to 2, "Corona de flores" to 3, "Gafas de buceo" to 3,
+        "Calabaza" to 4, "Gorro de dormir" to 2, "Gafas redondas" to 2,
     )
     val eyes = listOf("Redondos" to 1, "Brillantes" to 2, "Puntitos" to 1, "Gafas" to 4, "Estrella" to 6)
     val ears = listOf("Ninguna" to 1, "Gato" to 1, "Conejo" to 2, "Osito" to 3, "Cuernitos" to 6, "Ajolote" to 1)
     val patterns = listOf("Liso" to 1, "Manchas" to 2, "Corazón" to 3, "Rayas" to 4, "Galaxia" to 8)
-    val outfits = listOf("Ninguno" to 1, "🗡️ Caballero" to 1, "🔦 Agente" to 2, "🍄 Saltarín" to 2, "🚀 Astronauta" to 3)
-    val scenes = listOf("Cielo real" to 1, "Prado" to 1, "Playa" to 2, "Espacio" to 3, "Bosque" to 4, "Nieve" to 5)
+    val outfits = listOf("Ninguno" to 1, "🗡️ Caballero" to 1, "🔦 Agente" to 2, "🍄 Saltarín" to 2, "🚀 Astronauta" to 3,
+        "🏴‍☠️ Pirata" to 2, "👨‍🍳 Chef" to 2, "🧙 Mago" to 4, "🚒 Bombero" to 3, "🦖 Dinosaurio" to 3, "🦸 Superhéroe" to 5)
+    val scenes = listOf("Cielo real" to 1, "Prado" to 1, "Playa" to 2, "Espacio" to 3, "Bosque" to 4, "Nieve" to 5,
+        "Acuario" to 1, "Lago al atardecer" to 2, "Cueva de cristales" to 4, "Fondo marino" to 3, "🎲 Sorpresa diaria" to 2)
     val colors = listOf(
         0xFFFFA6C9, 0xFFFFD27F, 0xFF8FB8FF, 0xFF4A4A5E,
         0xFF7C9CFF, 0xFFFF8FAB, 0xFF7ED957, 0xFFFFC94D, 0xFFB18CFF, 0xFF5ED6D6,

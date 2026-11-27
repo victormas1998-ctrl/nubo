@@ -160,7 +160,7 @@ fun DrawScope.drawNubo3D(
     // cuerpo
     parts += 0f to { body(look, mood, base, cx, cy, rx, ry, rz, R, yaw, pitch, b, blink, tx, ty, spin, ::s) }
     // accesorios 3D (cada pieza con su profundidad: lo que queda detrás de la cabeza se tapa)
-    accessory3D(parts, look.accessory, R, yaw, pitch, b, ::s)
+    accessory3D(parts, seasonalAccessory(look.accessory), R, yaw, pitch, b, ::s)
     outfit3D(parts, look.outfit, cx, cy, R, yaw, ground, ::s)
     if (gadget) portalGun3D(parts, R, ::s)
     parts.sortBy { it.first }
@@ -292,6 +292,7 @@ private fun DrawScope.accessory3D(parts: ArrayList<Pair<Float, () -> Unit>>, acc
                 ball(0f, -h, R * 0.11f, R * 0.11f, Color(0xFFFF8FAB))
             } }
         }
+        else -> accessoryExtra(parts, acc, R, yaw, b, s)
     }
 }
 
@@ -536,6 +537,7 @@ private fun DrawScope.outfit3D(parts: ArrayList<Pair<Float, () -> Unit>>, of: In
                 drawArc(Color.White.copy(alpha = 0.8f), 263f, 9f, false, Offset(hc.x - hr * 0.86f, hc.y - hr * 0.86f), Size(hr * 1.72f, hr * 1.72f), style = Stroke(R * 0.07f, cap = StrokeCap.Round))
             }
         }
+        else -> outfitExtra(parts, of, cx, cy, R, yaw, s)
     }
 }
 
@@ -593,4 +595,204 @@ fun DrawScope.drawButterfly(x: Float, y: Float, R: Float, flap: Float) {
     drawOval(Color(0xFF2B2440), Offset(x - R * 0.025f, y - w * 0.7f), Size(R * 0.05f, w * 1.1f))
     drawLine(Color(0xFF2B2440), Offset(x, y - w * 0.7f), Offset(x - w * 0.25f, y - w * 1.05f), R * 0.012f)
     drawLine(Color(0xFF2B2440), Offset(x, y - w * 0.7f), Offset(x + w * 0.25f, y - w * 1.05f), R * 0.012f)
+}
+
+
+// =====================================================================================
+// Tanda 5: accesorios y disfraces nuevos (diseños originales)
+// =====================================================================================
+private fun deg(r: Float) = Math.toDegrees(r.toDouble()).toFloat()
+private val CR = { r: Float -> androidx.compose.ui.geometry.CornerRadius(r) }
+
+/** Gorro caído (Papá Noel o de dormir). */
+private fun DrawScope.floppyHat(top: P3, R: Float, yaw: Float, c1: Color, c2: Color, c3: Color, fur: Color, pom: Color, stars: Boolean) {
+    translate(top.x, top.y + R * 0.14f) { rotate(deg(-0.08f + yaw * 0.15f), Offset.Zero) {
+        val w = R * 0.52f; val h = R * 0.8f
+        val cone = Path().apply {
+            moveTo(-w, 0f); cubicTo(-w * 0.6f, -h * 0.85f, w * 0.45f, -h * 1.2f, w * 1.3f, -h * 0.5f)
+            cubicTo(w * 0.62f, -h * 0.55f, w * 0.72f, -h * 0.2f, w, 0f); close()
+        }
+        drawPath(cone, lin(-w, 0f, w, 0f, 0f to c1, 0.5f to c2, 1f to c3))
+        if (stars) clipPath(cone) { for (k in 0 until 5) drawPath(starPath(-w * 0.5f + k * w * 0.38f, -h * (0.2f + (k % 2) * 0.3f), R * 0.06f, R * 0.025f), Color(0xFFFFE38A)) }
+        drawRoundRect(lin(0f, -R * 0.12f, 0f, R * 0.12f, 0f to fur, 1f to fur.shade(0.15f)), Offset(-w * 1.12f, -R * 0.1f), Size(w * 2.24f, R * 0.22f), CR(R * 0.11f))
+        ball(w * 1.3f, -h * 0.5f, R * 0.13f, R * 0.13f, pom)
+    } }
+}
+
+private fun DrawScope.accessoryExtra(parts: ArrayList<Pair<Float, () -> Unit>>, acc: Int, R: Float, yaw: Float, b: Float, s: (Float, Float) -> P3) {
+    val top = s(0f, 1.15f)
+    fun add(z: Float, f: () -> Unit) { parts += z to f }
+    when (acc) {
+        10 -> add(R * 2) { floppyHat(top, R, yaw, Color(0xFFFF6B6B), Color(0xFFE02F3A), Color(0xFF8E1520), Color.White, Color(0xFFF4F6FA), false) } // Papá Noel
+        15 -> add(R * 2) { floppyHat(top, R, yaw, Color(0xFF8FA8FF), Color(0xFF4E63D6), Color(0xFF26307A), Color(0xFFE8ECFF), Color(0xFFFFE38A), true) } // de dormir
+        11 -> add(R * 2) { // gorro de lana con pompón
+            translate(top.x, top.y + R * 0.42f) { rotate(deg(yaw * 0.12f), Offset.Zero) {
+                val w = R * 0.95f; val h = R * 0.62f
+                drawArc(lin(-w, 0f, w, 0f, 0f to Color(0xFF7FE3D1), 0.5f to Color(0xFF2BB39A), 1f to Color(0xFF156B5C)), 180f, 180f, true, Offset(-w, -h), Size(w * 2, h * 2))
+                for (k in 1..2) { val f = 1 - k * 0.28f
+                    drawArc(Color.White.copy(alpha = 0.3f), 200f, 140f, false, Offset(-w * f, -h * f), Size(w * 2 * f, h * 2 * f), style = Stroke(R * 0.04f)) }
+                drawRoundRect(lin(0f, -R * 0.1f, 0f, R * 0.12f, 0f to Color(0xFF34C7AC), 1f to Color(0xFF117A68)), Offset(-w * 1.04f, -R * 0.08f), Size(w * 2.08f, R * 0.2f), CR(R * 0.08f))
+                for (k in -5..5) drawLine(Color.Black.copy(alpha = 0.12f), Offset(k * w * 0.18f, -R * 0.06f), Offset(k * w * 0.18f, R * 0.1f), R * 0.02f)
+                ball(0f, -h - R * 0.08f, R * 0.17f, R * 0.17f, Color(0xFFFFF2B3))
+            } }
+        }
+        12 -> { // corona de flores
+            val cols = listOf(Color(0xFFFF8FAB), Color(0xFFFFD23F), Color(0xFFB79CFF), Color(0xFF8FE3FF), Color.White)
+            for (k in 0 until 9) {
+                val u = -1.6f + k * 0.4f; val p = s(u, 0.8f); val leaf = s(u + 0.2f, 0.78f)
+                add(p.z + R * 0.3f) {
+                    val r = R * 0.11f * (0.6f + 0.4f * max(0f, p.nz))
+                    drawOval(Color(0xFF4CAF50), Offset(leaf.x - r, leaf.y - r * 0.45f), Size(r * 2, r * 0.9f))
+                    for (a in 0 until 5) { val ang = a * 72.0 * PI / 180
+                        ball(p.x + cos(ang).toFloat() * r * 0.8f, p.y + sin(ang).toFloat() * r * 0.8f, r * 0.6f, r * 0.6f, cols[k % cols.size]) }
+                    ball(p.x, p.y, r * 0.45f, r * 0.45f, Color(0xFFFFB020))
+                }
+            }
+        }
+        13, 16 -> { // 13 gafas de buceo · 16 gafas redondas de estudio
+            val es = listOf(s(-0.45f, 0.2f), s(0.45f, 0.2f))
+            add(R * 0.6f) {
+                if (acc == 13) { // correa
+                    val l = s(-1.25f, 0.25f); val r = s(1.25f, 0.25f)
+                    drawPath(Path().apply { moveTo(l.x, l.y); quadraticTo((l.x + r.x) / 2, es[0].y - R * 0.05f, r.x, r.y) }, Color(0xFF263238), style = Stroke(R * 0.07f))
+                }
+                for (e in es) {
+                    if (e.nz < 0.05f) continue
+                    translate(e.x, e.y) { scale(max(0.3f, e.nz), 1f, Offset.Zero) {
+                        if (acc == 13) {
+                            drawRoundRect(Color(0xFFFFC107), Offset(-R * 0.27f, -R * 0.19f), Size(R * 0.54f, R * 0.38f), CR(R * 0.14f))
+                            drawRoundRect(Brush.radialGradient(listOf(Color(0xCCB3E5FC), Color(0x9929B6F6)), Offset(-R * 0.06f, -R * 0.06f), R * 0.3f),
+                                Offset(-R * 0.21f, -R * 0.13f), Size(R * 0.42f, R * 0.26f), CR(R * 0.1f))
+                        } else {
+                            drawCircle(Color(0x33B3E5FC), R * 0.2f, Offset.Zero)
+                            drawCircle(Color(0xFF6D4C41), R * 0.2f, Offset.Zero, style = Stroke(R * 0.045f))
+                        }
+                        drawLine(Color.White.copy(alpha = 0.7f), Offset(-R * 0.12f, -R * 0.08f), Offset(-R * 0.02f, -R * 0.12f), R * 0.03f, StrokeCap.Round)
+                    } }
+                }
+                if (es[0].nz > 0.05f && es[1].nz > 0.05f) drawLine(if (acc == 13) Color(0xFFFFC107) else Color(0xFF6D4C41),
+                    Offset(es[0].x + R * 0.2f * es[0].nz, es[0].y - R * 0.03f), Offset(es[1].x - R * 0.2f * es[1].nz, es[1].y - R * 0.03f), R * 0.045f)
+            }
+        }
+        14 -> add(R * 2) { // calabaza
+            translate(top.x, top.y + R * 0.1f) {
+                val w = R * 0.5f; val h = R * 0.4f
+                for (k in listOf(-0.55f, 0.55f, -0.27f, 0.27f, 0f)) ball(k * w, -h * 0.55f, w * 0.42f, h * 0.58f, Color(0xFFFF8A1F))
+                drawRect(Color(0xFF3E7D2C), Offset(-R * 0.04f, -h * 1.35f), Size(R * 0.08f, R * 0.18f))
+                drawPath(Path().apply { moveTo(R * 0.04f, -h * 1.2f); quadraticTo(R * 0.25f, -h * 1.6f, R * 0.32f, -h * 1.05f) }, Color(0xFF3E7D2C), style = Stroke(R * 0.03f, cap = StrokeCap.Round))
+                val face = Color(0xFF4A2300).copy(alpha = 0.75f)
+                for (sg in listOf(-1f, 1f)) drawPath(Path().apply { moveTo(sg * w * 0.32f, -h * 0.75f); lineTo(sg * w * 0.18f, -h * 0.5f); lineTo(sg * w * 0.46f, -h * 0.5f); close() }, face)
+                drawArc(face, 10f, 160f, true, Offset(-w * 0.35f, -h * 0.65f), Size(w * 0.7f, h * 0.45f))
+            }
+        }
+    }
+}
+
+private fun DrawScope.outfitExtra(parts: ArrayList<Pair<Float, () -> Unit>>, of: Int, cx: Float, cy: Float, R: Float, yaw: Float, s: (Float, Float) -> P3) {
+    fun add(z: Float, f: () -> Unit) { parts += z to f }
+    val top = s(0f, 1.15f)
+    fun surfLine(v: Float, u0: Float, u1: Float, minNz: Float = 0f) = (0..24).map { k -> s(u0 + k * (u1 - u0) / 24, v) }.filter { it.nz > minNz }
+    fun cape(c1: Color, c2: Color, c3: Color, stars: Boolean) = add(-R * 3) {
+        val sl = s(-0.9f, 0.3f); val sr = s(0.9f, 0.3f)
+        val path = Path().apply {
+            moveTo(sl.x, sl.y); quadraticTo(cx - R * 1.5f, cy + R * 0.6f, cx - R * 1.2f, cy + R * 1.05f)
+            quadraticTo(cx, cy + R * 1.18f, cx + R * 1.2f, cy + R * 1.05f); quadraticTo(cx + R * 1.5f, cy + R * 0.6f, sr.x, sr.y); close()
+        }
+        drawPath(path, lin(cx - R * 1.3f, 0f, cx + R * 1.3f, 0f, 0f to c3, 0.25f to c1, 0.5f to c2, 0.75f to c1, 1f to c3))
+        if (stars) clipPath(path) { for (k in 0 until 8) drawPath(starPath(cx - R * 1.1f + k * R * 0.32f, cy + R * (0.3f + (k % 3) * 0.25f), R * 0.06f, R * 0.025f), Color(0xFFFFE38A)) }
+        for (p in listOf(sl, sr)) ball(p.x, p.y, R * 0.07f, R * 0.07f, Color(0xFFFFC83D))
+    }
+    when (of) {
+        5 -> { // pirata: pañuelo con lunares y parche
+            add(R * 2) {
+                translate(top.x, top.y + R * 0.45f) { rotate(deg(yaw * 0.12f), Offset.Zero) {
+                    val w = R * 0.98f; val h = R * 0.55f
+                    val dome = Path().apply { addArc(Rect(-w, -h, w, h), 180f, 180f); close() }
+                    drawPath(dome, lin(-w, 0f, w, 0f, 0f to Color(0xFFFF5A5A), 0.5f to Color(0xFFD62828), 1f to Color(0xFF7A0F14)))
+                    clipPath(dome) { for (k in 0 until 7) drawCircle(Color.White.copy(alpha = 0.85f), R * 0.05f, Offset(-w * 0.75f + k * w * 0.25f, -h * (0.3f + (k % 2) * 0.35f))) }
+                    // nudo y puntas
+                    ball(w * 0.95f, -h * 0.05f, R * 0.1f, R * 0.1f, Color(0xFFD62828))
+                    for (sg in listOf(0.25f, 0.6f)) drawPath(Path().apply { moveTo(w * 0.95f, 0f); lineTo(w * 1.15f, h * sg + R * 0.15f); lineTo(w * 0.85f, h * sg + R * 0.1f); close() }, Color(0xFFB71C1C))
+                } }
+            }
+            val e = s(0.45f, 0.2f)
+            if (e.nz > 0.05f) add(R * 0.7f) {
+                val l = s(-0.2f, 0.75f); val r = s(1.2f, 0.05f)
+                drawLine(Color(0xFF1A1A1A), Offset(l.x, l.y), Offset(r.x, r.y), R * 0.035f)
+                translate(e.x, e.y) { scale(max(0.3f, e.nz), 1f, Offset.Zero) { drawOval(Color(0xFF1A1A1A), Offset(-R * 0.19f, -R * 0.16f), Size(R * 0.38f, R * 0.32f)) } }
+            }
+        }
+        6 -> { // chef: gorro alto y pañuelo al cuello
+            add(R * 2) {
+                translate(top.x, top.y + R * 0.15f) { rotate(deg(yaw * 0.1f), Offset.Zero) {
+                    val w = R * 0.45f; val h = R * 0.55f
+                    drawRect(lin(-w, 0f, w, 0f, 0f to Color.White, 0.6f to Color(0xFFF1F3F8), 1f to Color(0xFFC9CED9)), Offset(-w, -h), Size(w * 2, h))
+                    for (k in listOf(-0.55f, 0.55f, 0f)) ball(k * w, -h - R * 0.12f, R * 0.32f, R * 0.26f, Color(0xFFF7F8FC))
+                    drawRoundRect(Color(0xFFE6E9F0), Offset(-w * 1.05f, -R * 0.08f), Size(w * 2.1f, R * 0.14f), CR(R * 0.05f))
+                } }
+            }
+            add(R * 0.4f) { surfLine(-0.6f, -1.3f, 1.3f, -0.1f).let { pts -> shadedBand(pts, R * 0.16f, Color(0xFFE53935)) }
+                val k = s(0.3f, -0.68f); if (k.nz > 0f) ball(k.x, k.y + R * 0.06f, R * 0.11f, R * 0.09f, Color(0xFFE53935)) }
+        }
+        7 -> { // mago: capa estrellada y sombrero puntiagudo
+            cape(Color(0xFF5E35B1), Color(0xFF7E57C2), Color(0xFF311B92), true)
+            add(R * 2) {
+                translate(top.x, top.y + R * 0.12f) { rotate(deg(-0.1f + yaw * 0.15f), Offset.Zero) {
+                    val bw = R * 0.85f; val bh = R * 0.16f; val w = R * 0.42f; val h = R * 1.05f
+                    drawOval(lin(-bw, 0f, bw, 0f, 0f to Color(0xFF7E57C2), 1f to Color(0xFF311B92)), Offset(-bw, -bh), Size(bw * 2, bh * 2))
+                    val cone = Path().apply { moveTo(-w, 0f); quadraticTo(-w * 0.2f, -h * 0.6f, w * 0.35f, -h); quadraticTo(w * 0.2f, -h * 0.5f, w, 0f); close() }
+                    drawPath(cone, lin(-w, 0f, w, 0f, 0f to Color(0xFF9575CD), 0.5f to Color(0xFF5E35B1), 1f to Color(0xFF311B92)))
+                    clipPath(cone) { for (k in 0 until 4) drawPath(starPath(-w * 0.4f + k * w * 0.3f, -h * (0.2f + k * 0.18f), R * 0.07f, R * 0.03f), Color(0xFFFFE38A)) }
+                    drawRect(Color(0xFFFFC83D), Offset(-w * 0.95f, -R * 0.12f), Size(w * 1.9f, R * 0.08f))
+                } }
+            }
+        }
+        8 -> { // bombero: casco rojo con placa
+            add(R * 2) {
+                translate(top.x, top.y + R * 0.4f) { rotate(deg(yaw * 0.12f), Offset.Zero) {
+                    val w = R * 0.95f; val h = R * 0.62f
+                    drawOval(lin(-w * 1.25f, 0f, w * 1.25f, 0f, 0f to Color(0xFFFF6E40), 0.5f to Color(0xFFD32F2F), 1f to Color(0xFF7F0000)), Offset(-w * 1.25f, -R * 0.08f), Size(w * 2.5f, R * 0.22f))
+                    drawArc(lin(-w, 0f, w, 0f, 0f to Color(0xFFFF7961), 0.5f to Color(0xFFE53935), 1f to Color(0xFF8E0000)), 180f, 180f, true, Offset(-w, -h), Size(w * 2, h * 2))
+                    drawLine(Color(0xFFB71C1C), Offset(0f, -h), Offset(0f, 0f), R * 0.08f)
+                    ball(0f, -h * 0.45f, R * 0.17f, R * 0.15f, Color(0xFFFFD54F))
+                    drawPath(starPath(0f, -h * 0.45f, R * 0.09f, R * 0.04f), Color(0xFFE65100))
+                } }
+            }
+        }
+        9 -> { // dinosaurio: cresta de pinchos por encima y por detrás
+            for (k in 0 until 7) {
+                val v = 0.95f + k * 0.24f
+                val p = s(0f, v)
+                val dx = p.x - cx; val dy = p.y - cy; val l = max(1f, hypot(dx, dy))
+                add(p.z - R * 0.15f) {
+                    val tip = Offset(p.x + dx / l * R * 0.32f, p.y + dy / l * R * 0.32f)
+                    val nx = -dy / l * R * 0.14f; val ny = dx / l * R * 0.14f
+                    drawPath(Path().apply { moveTo(p.x - nx, p.y - ny); lineTo(tip.x, tip.y); lineTo(p.x + nx, p.y + ny); close() },
+                        lin(p.x, p.y, tip.x, tip.y, 0f to Color(0xFF388E3C), 1f to Color(0xFFA5D6A7)))
+                }
+            }
+        }
+        10 -> { // superhéroe: capa y emblema
+            cape(Color(0xFFE53935), Color(0xFFFF5252), Color(0xFF8E0000), false)
+            val c = s(0f, -0.38f)
+            if (c.nz > 0.1f) add(R * 0.5f) {
+                translate(c.x, c.y) { scale(max(0.4f, c.nz), 1f, Offset.Zero) {
+                    drawCircle(Color(0xFFFFD54F), R * 0.17f, Offset.Zero)
+                    drawCircle(Color(0xFFE65100), R * 0.17f, Offset.Zero, style = Stroke(R * 0.03f))
+                    drawPath(starPath(0f, 0f, R * 0.11f, R * 0.045f), Color(0xFFE53935))
+                } }
+            }
+        }
+    }
+}
+
+/** Accesorio de temporada automático si no lleva ninguno: gorro de Papá Noel en Navidad y calabaza en Halloween. */
+fun seasonalAccessory(acc: Int, d: java.time.LocalDate = java.time.LocalDate.now()): Int {
+    if (acc != 0) return acc
+    val md = d.monthValue * 100 + d.dayOfMonth
+    return when {
+        md >= 1220 || md <= 106 -> 10
+        md in 1025..1031 -> 14
+        else -> 0
+    }
 }
