@@ -18,7 +18,7 @@ import java.io.File
 
 /** Widget de la pantalla de inicio: cara, nombre, nivel y cómo está. Tocarlo abre la app. */
 class NuboWidget : AppWidgetProvider() {
-    override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) = refresh(ctx)
+    override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) { refresh(ctx) }
 
     companion object {
         fun refresh(ctx: Context) = runCatching {
