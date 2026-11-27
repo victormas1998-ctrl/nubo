@@ -408,7 +408,7 @@ class Extras(private val mem: Memory, private val rnd: Random) {
             val g = Hangman(hangWords.random(rnd)); game = g
             return Reply("🪢 ¡Ahorcado! Tiene ${g.word.length} letras:\n${board(g)}\nDime una letra (o la palabra entera).", Mood.CURIOUS, 1, fx = Fx.QUESTION)
         }
-        if (has(t, "tres en raya", "tres en linea", "tic tac toe", "3 en raya")) {
+        if (has(t, "tres en raya", "tres en linea", "tic tac toe", "3 en raya") && !has(t, " a dos", "para dos", "con un amigo", "entre dos")) {
             val g = Ttt(); game = g
             return Reply("❌⭕ ¡Tres en raya! Tú eres ❌. Dime un número del 1 al 9:\n${board(g)}", Mood.EXCITED, 1)
         }

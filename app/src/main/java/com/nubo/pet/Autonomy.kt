@@ -87,6 +87,9 @@ class NuboJob : JobService() {
                         if (mem.shopping.isNotEmpty()) add("🛒 ${mem.shopping.size} cosas en la compra")
                         mem.dates.filter { it.value.first == today.monthValue && it.value.second == today.dayOfMonth }.keys.forEach { add("🎂 hoy es el $it") }
                         mem.habits.keys.firstOrNull()?.let { add("🌱 no olvides: $it") }
+                        mem.lists["horario"].orEmpty().filter { it.startsWith("${today.dayOfWeek.value}|") }.forEach { add("🗓️ ${it.substringAfter('|')}") }
+                        mem.list("prestado").filter { e -> today.toEpochDay() - (e.split('|').getOrNull(2)?.toLongOrNull() ?: today.toEpochDay()) >= 14 }.take(1)
+                            .forEach { add("🤝 ${it.split('|').getOrNull(1)} aún tiene tu ${it.substringBefore('|')}") }
                     }
                     val hello = listOf("$name se ha despertado con ganas de aprender algo nuevo 🤓", "$name ha soñado con gusanitos 🪱 ¿Y tú?", "¡Hoy va a ser un gran día! $name te espera 🦎").random()
                     Tools.notify(ctx, "☀️ ¡Buenos días$who!", if (plan.isEmpty()) hello else hello + "\nHoy: " + plan.joinToString(" · "))
@@ -110,6 +113,12 @@ class NuboJob : JobService() {
                 // 💧 beber agua cada 2 horas (si lo pediste)
                 if (!quiet && mem.count("water") == 1 && t.hour in 10..20 && once("water", "$today-${t.hour / 2}"))
                     Tools.notify(ctx, "💧 ¡Hora de beber agua!", "$name ya ha bebido (vive en el agua, es trampa). Ahora tú 🥤")
+                // 😂 chiste diario (si lo pediste)
+                if (!quiet && mem.count("dailyJoke") == 1 && minute in 13 * 60 until 15 * 60 && once("joke", today.toString()))
+                    Tools.notify(ctx, "😂 El chiste del día de $name", listOf("¿Qué le dice un pez a otro? Nada, nada 🐟", "¿Qué hace una abeja en el gimnasio? ¡Zumba! 🐝",
+                        "¿Por qué el libro de mates está triste? Porque tiene muchos problemas 📘", "¿Qué le dice una iguana a su hermana gemela? Somos iguanitas 🦎",
+                        "¿Qué hace un ajolote en una fiesta? ¡Regenera el ambiente! 🦎🎉", "¿Cuál es el café más peligroso? El ex-preso ☕",
+                        "¿Qué le dijo el pato a la pata? Vamos a empatarnos 🦆").random())
                 // 🥱 se aburre (más de 8 h sin verte, una vez al día)
                 if (!quiet && now - mem.lastSeen in 8 * 3_600_000L..24 * 3_600_000L && minute in 12 * 60 until 20 * 60 && once("bored", today.toString()))
                     Tools.notify(ctx, "🥱 $name se aburre…", listOf("¿Jugamos al ahorcado?", "Tengo un trabalenguas nuevo para ti 😝", "¿Me cuentas algo?").random())

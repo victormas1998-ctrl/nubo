@@ -47,6 +47,8 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
     private val extras2 = Extras2(mem, rnd)
     /** Tanda 4: sinónimos, personalidad, cuentos, horario, tarjetas, recuerdos, recetas, misiones… */
     private val extras3 = Extras3(mem, rnd)
+    /** Tanda 7: objetos por sitio, prestados, series, música, bienestar, utilidades y más juegos. */
+    private val extras4 = Extras4(mem, rnd)
     private var lastText: String? = null
     /** Fechas de otras personas que son hoy (para avisos). */
     fun todaysDates() = extras2.todaysDates()
@@ -61,7 +63,11 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         if (Regex("^(?:repite|repitelo|que has dicho|como dices|no te he oido|no te he entendido|perdona que|como)$").matches(t0) && lastText != null)
             return Reply("Decía: " + lastText!!, Mood.HAPPY, 0)
         val before = mem.facts.keys.toSet()
+        val objBefore = HashMap(mem.objects)
         var r = respondInner(raw, ctx)
+        // historial de dónde estuvo cada objeto
+        objBefore.forEach { (k, v) -> val now = mem.objects[k]; if (now != null && now != v) mem.list("objhist:${norm(k)}").let { if (it.lastOrNull() != v) it += v } }
+        (r.action as? PetAction.Alarm)?.let { a -> mem.list("alarmas") += "%02d:%02d · %s".format(a.hour, a.minute, java.time.LocalDate.now()) }
         // lo último que aprendió (por si le dices «no, eso está mal»)
         (mem.facts.keys - before).forEach { k -> extras3.logLearned(mem.facts[k]?.topic ?: k, today) }
         (mem.facts.keys - before).lastOrNull()?.let { extras2.lastLearned = it }
@@ -219,13 +225,14 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         }
         Safety.check(t)?.let { pending = null; return it }
         countInterests(t)
-        if (extras3.game != null) extras3.play(t)?.let { return it }
+        if (extras4.game != null) extras4.play(t)?.let { return it }
+        else if (extras3.game != null) extras3.play(t)?.let { return it }
         else if (extras2.game != null) extras2.play(t)?.let { return it }
         else if (extras.game != null) extras.play(t)?.let { return it }
         else game?.let { g -> playGame(g, t, raw)?.let { return it } }
         val before = game
         skills(inp, ctx)?.let { r ->
-            if (game != null && game !== before) { extras.stop(); extras2.stop(); extras3.stop() }   // empezó un juego del cerebro: se acaban los demás
+            if (game != null && game !== before) { extras.stop(); extras2.stop(); extras3.stop(); extras4.stop() }   // empezó un juego del cerebro: se acaban los demás
             return r
         }
         Regex("^(?:preguntale a claude|pregunta a claude|claude|consulta a claude|busca en internet)(?: que| sobre| si)? (.+)$").find(t)?.let { m ->
@@ -512,15 +519,19 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
     private fun skills(inp: Input, ctx: Ctx): Reply? {
         val t = inp.t
         extras3.skills(t, inp.raw, { m, i -> inp.g(m, i) }, ctx.level)?.let { r ->
-            if (extras3.game != null) { game = null; extras.stop(); extras2.stop() }
+            if (extras3.game != null) { game = null; extras.stop(); extras2.stop(); extras4.stop() }
             return r
         }
         extras.skills(t, inp.raw, { m, i -> inp.g(m, i) }, { reObjPut.containsMatchIn(it) || reObjIs.containsMatchIn(it) })?.let { r ->
-            if (extras.game != null) { game = null; extras2.stop(); extras3.stop() }
+            if (extras.game != null) { game = null; extras2.stop(); extras3.stop(); extras4.stop() }
             return r
         }
         extras2.skills(t, inp.raw, { m, i -> inp.g(m, i) })?.let { r ->
-            if (extras2.game != null) { game = null; extras.stop(); extras3.stop() }
+            if (extras2.game != null) { game = null; extras.stop(); extras3.stop(); extras4.stop() }
+            return r
+        }
+        extras4.skills(t, inp.raw, { m, i -> inp.g(m, i) }, ctx.battery, ctx.steps)?.let { r ->
+            if (extras4.game != null) { game = null; extras.stop(); extras2.stop(); extras3.stop() }
             return r
         }
         val tn = digits(t)
@@ -819,6 +830,7 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
 
     private suspend fun viaClaude(q: String, ctx: Ctx, learnKey: String? = null): Reply? {
         val ask = askClaude ?: return null
+        mem.list("claudeLog") += "${java.time.LocalDate.now()}: ${q.take(80)}"   // registro de lo que se envía
         val context = buildString {
             mem.userName?.let { append("El humano se llama $it. ") }
             if (mem.likes.isNotEmpty()) append("Le gusta: ${mem.likes.take(5).joinToString()}. ")

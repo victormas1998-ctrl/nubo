@@ -323,6 +323,47 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
                 if (!ok) say("Mmm, tu móvil no me deja usar la linterna 🔦😢", Mood.SAD)
             }
             is PetAction.Open -> events.emit(UiEvent.OpenTab(a.tab))
+            is PetAction.TorchSos -> viewModelScope.launch {
+                // ··· ––– ··· tres veces
+                val pattern = listOf(200L, 200L, 200L, 600L, 600L, 600L, 200L, 200L, 200L)
+                repeat(3) {
+                    for (d in pattern) { if (!Tools.torch(ctx, true)) { say("Tu móvil no me deja usar la linterna 🔦😢", Mood.SAD); return@launch }; delay(d); Tools.torch(ctx, false); delay(200) }
+                    delay(1000)
+                }
+            }
+            is PetAction.Storage -> {
+                val st = android.os.StatFs(android.os.Environment.getDataDirectory().path)
+                val free = st.availableBytes / 1_000_000_000.0; val total = st.totalBytes / 1_000_000_000.0
+                say("💾 Tienes %.1f GB libres de %.0f GB (%d %% libre). %s".format(free, total, (free * 100 / total).toInt(),
+                    if (free < 2) "¡Está casi lleno! Borra fotos o vídeos que no necesites 🧹" else "¡Hay sitio de sobra! 👍"), Mood.HAPPY)
+            }
+            is PetAction.OpenApp -> {
+                val q = norm(a.name)
+                val app = Explorer.launcherApps(ctx).maxByOrNull { (pkg, label) ->
+                    val l = norm(label); when { l == q -> 3; l.startsWith(q) -> 2; l.contains(q) || q.contains(l) -> 1; else -> 0 }
+                }?.takeIf { (_, label) -> norm(label).let { l -> l == q || l.startsWith(q) || l.contains(q) || q.contains(l) } }
+                if (app == null) say("No encuentro ninguna app que se llame «${a.name}» 🤔", Mood.CURIOUS)
+                else { skipLeave = true; Explorer.open(ctx, app.pkg) }
+            }
+            is PetAction.OpenSettings -> {
+                val action = when (a.kind) {
+                    "wifi" -> android.provider.Settings.ACTION_WIFI_SETTINGS; "bluetooth" -> android.provider.Settings.ACTION_BLUETOOTH_SETTINGS
+                    "display" -> android.provider.Settings.ACTION_DISPLAY_SETTINGS; "sound" -> android.provider.Settings.ACTION_SOUND_SETTINGS
+                    "battery" -> Intent.ACTION_POWER_USAGE_SUMMARY; "location" -> android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS
+                    "data" -> android.provider.Settings.ACTION_DATA_ROAMING_SETTINGS; else -> android.provider.Settings.ACTION_SETTINGS
+                }
+                skipLeave = true
+                runCatching { ctx.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    .onFailure { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+            }
+            is PetAction.PlayMusic -> {
+                skipLeave = true
+                val i = Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).putExtra(android.app.SearchManager.QUERY, a.query)
+                    .putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { ctx.startActivity(i) }.onFailure {
+                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(a.query))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
+            }
             is PetAction.Schedule -> {
                 a.bedMin?.let { bedMin = it; mem.bedMin = it }
                 a.wakeMin?.let { wakeMin = it; mem.wakeMin = it }

@@ -53,6 +53,11 @@ sealed interface PetAction {
     data class Schedule(val bedMin: Int?, val wakeMin: Int?) : PetAction
     data object Feed : PetAction
     data object Sleep : PetAction
+    data object TorchSos : PetAction
+    data object Storage : PetAction
+    data class OpenApp(val name: String) : PetAction
+    data class OpenSettings(val kind: String) : PetAction
+    data class PlayMusic(val query: String) : PetAction
 }
 
 data class Reply(
