@@ -83,6 +83,13 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     var petAlpha by mutableIntStateOf(mem.counters["petAlpha"] ?: 100); private set
     var vacation by mutableStateOf(NuboJob.prefs(app).getBoolean("vacation", false)); private set
     var voiceShort by mutableStateOf(mem.count("voiceShort") == 1); private set
+    // ---- tanda 9: cuidados
+    /** Suciedad 0..100: sube con el tiempo y al explorar; el baño la quita. */
+    var dirt by mutableFloatStateOf((mem.counters["dirt"] ?: 0).toFloat()); private set
+    /** Resfriado leve: aparece si está muy descuidado y se cura con mimos o jarabe. */
+    var sick by mutableStateOf(mem.count("sick") == 1); private set
+    /** En forma 0..100: sube jugando a la pelota y bailando. */
+    var fitness by mutableFloatStateOf((mem.counters["fitness"] ?: 60).toFloat()); private set
     // ---- horario de sueño
     var bedMin by mutableIntStateOf(mem.bedMin); private set
     var wakeMin by mutableIntStateOf(mem.wakeMin); private set
@@ -294,6 +301,19 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
             gainXp(mem.streak.coerceAtMost(10) * 2)
         }
         if (mem.streak >= 3) unlock("streak3"); if (mem.streak >= 7) unlock("streak7")
+        // 🥚 huevo misterioso: a los 7 días seguidos eclosiona
+        if (mem.streak >= 7 && mem.count("eggHatched") == 0) {
+            mem.counters["eggHatched"] = 1; addCoins(50)
+            messages += ChatMsg(true, "🥚✨ ¡El huevo misterioso ha eclosionado tras 7 días seguidos! Dentro había 50 burbujas y… ¡un brillo dorado! Me pinto de oro (puedes cambiarlo en Estilo) 🌟")
+            updateLook(look.copy(color = 0xFFFFD54F)); fx.tryEmit(Fx.CONFETTI)
+        }
+        // 🎂 «cumplemés» de Nubo: cada 30 días desde que os conocisteis
+        val first = mem.count("firstDay")
+        if (first > 0 && (today - first) > 0 && (today - first) % 30 == 0L) {
+            val months = ((today - first) / 30).toInt()
+            messages += ChatMsg(true, "🎂🎉 ¡Hoy cumplo $months ${if (months == 1) "mes" else "meses"} contigo! ¡Fiesta de burbujas! 🫧 +20 burbujas")
+            addCoins(20); fx.tryEmit(Fx.CONFETTI)
+        }
     }
 
     // ---------------- acciones del cerebro ----------------
@@ -402,7 +422,10 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         if (level < f.level) return
         if (energy > 95) { say("Estoy llenísimo… 🫃 no me cabe ni una miga", Mood.SLEEPY); return }
         val (fav, bad) = foodPrefs(); val i = Foods.all.indexOf(f)
-        val joy = f.joy + when (i) { fav -> 10f; bad -> -8f; else -> 0f }
+        val onTime = mealBonus()
+        val joy = f.joy + when (i) { fav -> 10f; bad -> -8f; else -> 0f } + if (onTime) 5f else 0f
+        care("wkFeeds")
+        if (onTime) messages += ChatMsg(true, "🕐 ¡Comida a su hora! +5 💖")
         energy = (energy + f.energy).coerceIn(0f, 100f); happiness = (happiness + joy).coerceIn(0f, 100f)
         mem.energy = energy; mem.happiness = happiness
         mem.inc("feeds"); fx.tryEmit(Fx.FOOD)
@@ -418,12 +441,14 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     fun activity(id: String) {
         lastInteraction = System.currentTimeMillis()
         when (id) {
-            "bath" -> { happiness = (happiness + 10f).coerceAtMost(100f); fx.tryEmit(Fx.BUBBLES)
+            "comb" -> { happiness = (happiness + 8f).coerceAtMost(100f); fx.tryEmit(Fx.HEARTS); care("wkPets")
+                say(listOf("💇 ¡Peinado de branquias! Ahora soy el ajolote más guapo del lago ✨", "Mmm, cosquillitas en las branquias 🥰").random(), Mood.LOVE) }
+            "bath" -> { happiness = (happiness + 10f).coerceAtMost(100f); fx.tryEmit(Fx.BUBBLES); setDirt(0f); care("wkBaths")
                 say(listOf("¡Splash! 🫧 Los ajolotes vivimos en el agua, ¡esto es el paraíso!", "Burbujitas… 🛁 qué gustito", "¡Glu glu glu! 🫧").random(), Mood.LOVE) }
             "nap" -> { sleeping = true; energy = (energy + 15f).coerceAtMost(100f); fx.tryEmit(Fx.ZZZ); say("Una siestecita… 😴 Tócame para despertarme.", Mood.SLEEPY) }
-            "ball" -> { mem.inc("games"); fx.tryEmit(Fx.STARS); react(Mood.EXCITED, 2500)
+            "ball" -> { mem.inc("games"); fx.tryEmit(Fx.STARS); react(Mood.EXCITED, 2500); setFitness(fitness + 15f); setDirt(dirt + 5f); care("wkPlays")
                 say(listOf("⚽ ¡Golazo! ¿Has visto eso?", "⚽ ¡La paré con la cola!", "⚽ Uy, se me escapó… ¡otra!").random(), Mood.EXCITED); gainXp(2) }
-            "dance" -> { fx.tryEmit(Fx.NOTES); fx.tryEmit(Fx.CONFETTI); say("💃 ¡Mira qué pasos de ajolote! Branquias arriba, cola abajo…", Mood.EXCITED); gainXp(1) }
+            "dance" -> { setFitness(fitness + 10f); care("wkPlays"); fx.tryEmit(Fx.NOTES); fx.tryEmit(Fx.CONFETTI); say("💃 ¡Mira qué pasos de ajolote! Branquias arriba, cola abajo…", Mood.EXCITED); gainXp(1) }
             "breathe" -> { say("🧘 Respira conmigo: inspira 4 segundos… aguanta 4… suelta 4… espera 4. Repite 3 veces. Yo muevo las branquias al ritmo 🫧", Mood.LOVE) }
             "music" -> { fx.tryEmit(Fx.NOTES); say("🎵 La-la-lá… soy un ajolote y canto bajo el agua, glu-glu 🎶", Mood.HAPPY) }
         }
@@ -498,6 +523,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         ShopItem("feast", "🍱", "Banquete", 25, "+40 ⚡"),
         ShopItem("color", "🎨", "Color sorpresa", 40, "Le pinta de un color al azar"),
         ShopItem("potion", "⭐", "Poción de sabiduría", 60, "+15 XP"),
+        ShopItem("syrup", "🍓", "Jarabe de fresa", 10, "Cura el resfriado"),
     )
     fun buy(item: ShopItem) {
         if (coins < item.price) { say("Me faltan ${item.price - coins} burbujas 🫧 ¡Juega y habla conmigo para ganar más!", Mood.SAD); return }
@@ -508,11 +534,44 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
             "feast" -> { energy = (energy + 40f).coerceAtMost(100f); fx.tryEmit(Fx.FOOD); say("¡Un banquete! 🍱 Me como hasta el plato… ¡es broma!", Mood.EXCITED) }
             "color" -> { val c = Unlocks.colors.filter { it != look.color }.random(); updateLook(look.copy(color = c)); fx.tryEmit(Fx.STARS); say("🎨 ¡Tachán! ¿Qué tal mi nuevo color?", Mood.EXCITED) }
             "potion" -> { fx.tryEmit(Fx.STARS); say("⭐ Glu, glu… ¡me siento más listo!", Mood.EXCITED); gainXp(15) }
+            "syrup" -> { setSick(false); happiness = (happiness + 5f).coerceAtMost(100f); say(if (sick) "🍓 ¡Qué rico! Ya no estoy resfriado" else "🍓 ¡Mmm! Sabe a fresa… aunque no estaba malito 😜", Mood.HAPPY) }
         }
         mem.energy = energy; mem.happiness = happiness; save()
     }
 
+    /** Contadores de cuidados de esta semana (para «¿cómo lo he cuidado esta semana?»). */
+    private fun care(k: String) {
+        val week = (LocalDate.now().toEpochDay() / 7).toInt()
+        if (mem.count("wkStamp") != week) { mem.counters["wkStamp"] = week; listOf("wkFeeds", "wkPets", "wkBaths", "wkPlays").forEach { mem.counters.remove(it) } }
+        mem.inc(k)
+    }
+
+    private fun setDirt(v: Float) { dirt = v.coerceIn(0f, 100f); mem.counters["dirt"] = dirt.toInt() }
+    private fun setFitness(v: Float) { fitness = v.coerceIn(0f, 100f); mem.counters["fitness"] = fitness.toInt() }
+    private fun setSick(v: Boolean) { sick = v; mem.counters["sick"] = if (v) 1 else 0 }
+
+    /** Comida a su hora (desayuno 8-10, comida 13-15, cena 20-22): da un extra. */
+    private fun mealBonus(): Boolean {
+        val h = LocalTime.now().hour
+        val meal = when (h) { in 8..10 -> 1; in 13..15 -> 2; in 20..22 -> 3; else -> 0 }
+        if (meal == 0) return false
+        val key = LocalDate.now().toEpochDay().toInt() * 10 + meal
+        if (mem.count("lastMeal") == key) return false
+        mem.counters["lastMeal"] = key; return true
+    }
+
     private fun setCounter(k: String, v: Int) { mem.counters[k] = v; save(); syncOverlay() }
+    /** Premio de los minijuegos de la pestaña Jugar. */
+    fun miniGameWon(name: String, score: Int) {
+        mem.inc("games"); if (score > 0) mem.inc("wins")
+        val best = mem.count("best_$name")
+        if (score > best) mem.counters["best_$name"] = score
+        addCoins(score.coerceIn(1, 30)); gainXp((score / 2).coerceIn(1, 15)); care("wkPlays")
+        say("🎮 ¡$score puntos en $name!" + if (score > best) " ¡Nuevo récord! 🏆" else " (récord: $best)", Mood.EXCITED)
+        fx.tryEmit(Fx.CONFETTI); checkAchievements(); save()
+    }
+    fun bestOf(name: String) = mem.count("best_$name")
+
     fun changeVoiceShort(v: Boolean) { voiceShort = v; setCounter("voiceShort", if (v) 1 else 0) }
     fun openTab(i: Int) { events.tryEmit(UiEvent.OpenTab(i)) }
     fun isNewUser() = mem.count("taught") == 0 && mem.facts.isEmpty() && xp < 5
@@ -671,6 +730,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun pet() {
+        care("wkPets")
         if (nightSleep) {
             annoyTaps++
             if (annoyTaps >= 4) { annoyTaps = 0; wakeUp(grumpy = true); return }
@@ -696,7 +756,8 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun hug() {
-        happiness = (happiness + 6f).coerceAtMost(100f)
+        happiness = (happiness + 6f).coerceAtMost(100f); care("wkPets")
+        if (sick && Random.nextInt(3) == 0) { setSick(false); say("🤗 ¡Tus abrazos me han curado el resfriado! Gracias 💖", Mood.LOVE) }
         react(Mood.LOVE, 2500); fx.tryEmit(Fx.HEARTS)
         if (!quiet) events.tryEmit(UiEvent.Haptic(true))
         talkMaybe(listOf("🫂 ¡Abrazo de ajolote!", "¡Qué abrazo más blandito! 💕", "No me sueltes nunca 🥹").random())
@@ -848,7 +909,11 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
             n++
             updateSleep(announce = foreground)
             if (nightSleep) energy = (energy + 0.6f).coerceAtMost(100f)
-            else {
+            else if (!quiet) {   // si estás ocupado (No molestar / durmiendo), sus necesidades no bajan
+                if (!noPressure) { setDirt(dirt + 0.15f); setFitness(fitness - 0.1f) }
+                if (!sick && !noPressure && energy < 15f && happiness < 15f && Random.nextInt(40) == 0) {
+                    setSick(true); if (foreground) say("🤧 ¡Achís! Creo que me he resfriado… Unos mimos (o un jarabe de la tienda) me curarían.", Mood.SAD)
+                }
                 val floor = if (noPressure) 60f else 0f   // modo sin presión: nunca se pone triste ni hambriento
                 energy = maxOf(floor, energy - 0.4f).coerceAtMost(100f); happiness = maxOf(floor, happiness - 0.25f).coerceAtMost(100f)
             }
@@ -861,6 +926,10 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
             } else if (st == 0) mem.counters["stepsSeen"] = 0
             mem.energy = energy; mem.happiness = happiness
             if (!foreground) continue
+            if (n % 20 == 0 && !thinking && !quiet && !nightSleep) when {   // pide lo que necesita, de vez en cuando
+                dirt > 75f -> talkMaybe("🧼 Estoy un poco sucio de tanto explorar… ¿me das un baño? (Jugar → Cuidar)")
+                fitness < 25f -> talkMaybe("⚽ Me apetece moverme… ¿jugamos a la pelota?")
+            }
             val idle = System.currentTimeMillis() - lastInteraction
             val chance = when (chatty) { 0 -> 0.1f; 2 -> 0.65f; else -> 0.35f }
             if (idle > (if (chatty == 2) 35_000 else 60_000) && !thinking && !typing && !sleeping && !nightSleep && !quiet && Random.nextFloat() < chance) {

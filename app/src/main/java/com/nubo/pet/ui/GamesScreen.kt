@@ -59,6 +59,8 @@ import com.nubo.pet.PetViewModel
 @Composable
 fun GamesScreen(vm: PetViewModel, goChat: () -> Unit) {
     var section by rememberSaveable { mutableIntStateOf(0) }
+    var mini by rememberSaveable { mutableIntStateOf(0) }
+    if (mini != 0) MiniGameDialog(mini, vm.look) { name, score -> mini = 0; if (score >= 0) vm.miniGameWon(name, score) }
     val sections = listOf("🍽️ Comer", "🛁 Cuidar", "🎮 Jugar", "🛒 Tienda")
 
     Box(Modifier.fillMaxSize()) {
@@ -67,6 +69,9 @@ fun GamesScreen(vm: PetViewModel, goChat: () -> Unit) {
             Box(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(26.dp))) {
                 SceneBackground(vm.look.scene, vm.level, Modifier.fillMaxSize()) { vm.sensors.tiltX.floatValue }
                 Creature(vm.look, vm.mood, vm.level, Modifier.fillMaxSize(), onTap = vm::pet, onDoubleTap = vm::jump, onLongPress = vm::hug, onStroke = vm::stroke)
+                // a partir del nivel 10, un bebé ajolote le acompaña
+                if (vm.level >= 10) Creature(vm.look.copy(accessory = 0, outfit = 0, portalGun = false, name = "Bebé"), vm.mood, 1,
+                    Modifier.size(70.dp).align(Alignment.BottomStart).padding(start = 18.dp))
                 vm.lastPetMessage?.let {
                     Surface(Modifier.align(Alignment.TopCenter).padding(8.dp), shape = RoundedCornerShape(14.dp), color = Color.White.copy(alpha = 0.92f)) {
                         Text(it, Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = Color(0xFF2B2440), maxLines = 2,
@@ -79,6 +84,11 @@ fun GamesScreen(vm: PetViewModel, goChat: () -> Unit) {
                 Stat("💖 Felicidad", vm.happiness / 100f, Color(0xFFFF5C93), Modifier.weight(1f))
                 Stat("🫶 Cariño", vm.affection, Color(0xFF8E7CFF), Modifier.weight(1f))
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Stat("🧼 Limpieza", 1f - vm.dirt / 100f, Color(0xFF4FC3F7), Modifier.weight(1f))
+                Stat("💪 En forma", vm.fitness / 100f, Color(0xFF66BB6A), Modifier.weight(1f))
+            }
+            if (vm.sick) Text("🤧 Está resfriado: dale abrazos o un jarabe de la tienda.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             Text("🫧 ${vm.coins} burbujas · se ganan jugando, hablando y cuidándolo", style = MaterialTheme.typography.bodySmall)
 
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -106,6 +116,7 @@ fun GamesScreen(vm: PetViewModel, goChat: () -> Unit) {
                             Triple("🛁", "Baño", "bath"), Triple("😴", "Siesta", "nap"), Triple("⚽", "Pelota", "ball"),
                             Triple("💃", "Bailar", "dance"), Triple("🎵", "Música", "music"), Triple("🧘", "Respirar", "breathe"),
                         ).forEach { (e, n, id) -> Tile(e, n, "", true) { vm.activity(id) } }
+                        Tile("💇", "Peinar branquias", "", true) { vm.activity("comb") }
                         Tile("🫂", "Abrazo", "", true) { vm.hug() }
                         Tile("🤸", "Saltar", "", true) { vm.jump() }
                     }
@@ -118,6 +129,13 @@ fun GamesScreen(vm: PetViewModel, goChat: () -> Unit) {
                 }
                 else -> {
                     Text("Partidas: ${vm.gamesPlayed} · Victorias: ${vm.gamesWon} 🏆", style = MaterialTheme.typography.bodySmall)
+                    Text("Minijuegos en la pantalla", fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Tile("🫧", "Atrapa burbujas", "Récord ${vm.bestOf("burbujas")}", true) { mini = 1 }
+                        Tile("🃏", "Parejas", "Récord ${vm.bestOf("parejas")}", true) { mini = 2 }
+                        Tile("🧩", "Puzle deslizante", "Récord ${vm.bestOf("puzle")}", true) { mini = 3 }
+                    }
+                    Text("En el chat", fontWeight = FontWeight.Bold)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         listOf(
                             Triple("✊", "Piedra, papel o tijera", "piedra papel o tijera"),

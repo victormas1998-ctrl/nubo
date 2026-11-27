@@ -159,6 +159,14 @@ class Extras4(private val mem: Memory, private val rnd: Random) {
             val m = if (mem.count("walkWeek") == week) mem.count("walkMeters") else 0
             return Reply("🥾 Esta semana hemos andado unos ${"%.1f".format(m / 1000f)} km juntos (con la app abierta y el GPS activo).", Mood.HAPPY, 1)
         }
+        if (has(t, "como lo he cuidado", "como te he cuidado", "historial de cuidados", "te cuido bien")) {
+            val week = (today.toEpochDay() / 7).toInt()
+            fun c(k: String) = if (mem.count("wkStamp") == week) mem.count(k) else 0
+            val total = c("wkFeeds") + c("wkPets") + c("wkBaths") + c("wkPlays")
+            return Reply("🧾 Esta semana: 🍽️ ${c("wkFeeds")} comidas · 🫶 ${c("wkPets")} mimos · 🛁 ${c("wkBaths")} baños · ⚽ ${c("wkPlays")} juegos\n" +
+                when { total >= 40 -> "🏅 ¡Diploma de mejor cuidador! Soy el ajolote más feliz del mundo"; total >= 15 -> "¡Me cuidas genial! 💖"; else -> "Un poquito más de cariño no me vendría mal 🥺" },
+                Mood.LOVE, 1)
+        }
         // 📱 utilidades del móvil
         if (Regex("(?:linterna|luz) (?:en )?(?:modo )?sos|^sos$|senal de socorro").containsMatchIn(t))
             return Reply("🆘 Linterna en modo SOS (··· ––– ···). Si es una emergencia de verdad, llama al 112.", Mood.CURIOUS, 1, PetAction.TorchSos)
