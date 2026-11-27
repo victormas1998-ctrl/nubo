@@ -66,6 +66,7 @@ sealed interface PetAction {
     data class Ambient(val kind: String, val minutes: Int = 30) : PetAction
     data class Calendar(val dayOffset: Int) : PetAction
     data object ScreenTime : PetAction
+    data class CarMode(val on: Boolean) : PetAction
 }
 
 data class Reply(
@@ -114,7 +115,7 @@ object Unlocks {
     )
     val eyes = listOf("Redondos" to 1, "Brillantes" to 2, "Puntitos" to 1, "Gafas" to 4, "Estrella" to 6)
     val ears = listOf("Ninguna" to 1, "Gato" to 1, "Conejo" to 2, "Osito" to 3, "Cuernitos" to 6, "Ajolote" to 1)
-    val patterns = listOf("Liso" to 1, "Manchas" to 2, "Corazón" to 3, "Rayas" to 4, "Galaxia" to 8)
+    val patterns = listOf("Liso" to 1, "Manchas" to 2, "Corazón" to 3, "Rayas" to 4, "Galaxia" to 8, "Pecas" to 2, "Degradado" to 3)
     val outfits = listOf("Ninguno" to 1, "🗡️ Caballero" to 1, "🔦 Agente" to 2, "🍄 Saltarín" to 2, "🚀 Astronauta" to 3,
         "🏴‍☠️ Pirata" to 2, "👨‍🍳 Chef" to 2, "🧙 Mago" to 4, "🚒 Bombero" to 3, "🦖 Dinosaurio" to 3, "🦸 Superhéroe" to 5)
     val scenes = listOf("Cielo real" to 1, "Prado" to 1, "Playa" to 2, "Espacio" to 3, "Bosque" to 4, "Nieve" to 5,

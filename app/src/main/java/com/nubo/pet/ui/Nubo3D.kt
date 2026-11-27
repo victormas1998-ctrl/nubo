@@ -327,6 +327,12 @@ private fun DrawScope.body(
                 for (i in 0 until 14) { val a = i * 2.4f + spin * 0.01f; val dd = (i % 5 + 1) / 6f
                     drawCircle(Color.White.copy(alpha = 0.9f), R * 0.018f * (1 + i % 2), Offset(cx + cos(a) * rx * dd * 0.9f, cy + sin(a) * ry * dd * 0.9f)) }
             }
+            5 -> for (i in 0 until 16) { // pecas por los mofletes y la frente
+                val p = s(-0.9f + (i % 8) * 0.26f + (if (i >= 8) 0.12f else 0f), if (i < 8) -0.05f + (i % 3) * 0.06f else 0.65f + (i % 2) * 0.07f)
+                if (p.nz > 0.2f && kotlin.math.abs(p.x - cx) > R * 0.25f || i >= 8 && p.nz > 0.2f) drawCircle(Color(0xFFB5651D).copy(alpha = 0.45f), R * 0.03f, Offset(p.x, p.y))
+            }
+            6 -> drawRect(Brush.verticalGradient(listOf(Color(0x00FFFFFF), base.shade(0.25f).copy(alpha = 0.5f), Color(0x66A0E0FF)), cy - ry, cy + ry),
+                Offset(cx - rx, cy - ry), Size(rx * 2, ry * 2))
         }
     }
     // brillo especular

@@ -354,7 +354,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
             }
             is PetAction.MapsNavigate -> events.emit(UiEvent.OpenUri("google.navigation:q=${Uri.encode(a.query)}&mode=w", MAPS_PKG))
             is PetAction.Rename -> updateLook(look.copy(name = a.name))
-            is PetAction.Timer -> events.emit(UiEvent.Timer(a.seconds, a.label))
+            is PetAction.Timer -> { events.emit(UiEvent.Timer(a.seconds, a.label)); Tools.countdownNotification(ctx, a.seconds, a.label) }
             is PetAction.Alarm -> events.emit(UiEvent.Alarm(a.hour, a.minute, a.label))
             is PetAction.Remind -> {
                 Tools.remind(ctx, a.minutes, a.text, look.name)
@@ -402,6 +402,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
             is PetAction.Weather -> fetchWeather()
             is PetAction.Ambient -> if (a.kind == "stop") SoundFx.stopAmbient() else SoundFx.ambient(a.kind, a.minutes)
             is PetAction.Calendar -> readCalendar(a.dayOffset)
+            is PetAction.CarMode -> { setVoice(a.on); changeContinuousVoice(a.on); changeVoiceShort(a.on) }
             is PetAction.ScreenTime -> {
                 val ms = screenTimeToday()
                 if (ms == null) { say("📱 Para saberlo necesito el permiso «Acceso a uso» (está en Estilo → Modo explorador).", Mood.CURIOUS) }

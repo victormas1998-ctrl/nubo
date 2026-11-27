@@ -39,6 +39,17 @@ object Tools {
         ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
     }.getOrDefault(false)
 
+    /** Cuenta atrás visible en la notificación (además del temporizador del reloj). */
+    fun countdownNotification(ctx: Context, seconds: Int, label: String) = runCatching {
+        if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return@runCatching
+        ensureChannel(ctx)
+        val end = System.currentTimeMillis() + seconds * 1000L
+        val n = NotificationCompat.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_stat_nubo).setContentTitle("⏱️ $label")
+            .setWhen(end).setUsesChronometer(true).setChronometerCountDown(true).setShowWhen(true).setOnlyAlertOnce(true)
+            .setTimeoutAfter(seconds * 1000L).setSilent(true).build()
+        ctx.getSystemService(NotificationManager::class.java).notify(5151, n)
+    }
+
     fun ensureChannel(ctx: Context) {
         if (Build.VERSION.SDK_INT >= 26) ctx.getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CHANNEL, "Nubo", NotificationManager.IMPORTANCE_DEFAULT))

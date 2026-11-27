@@ -66,6 +66,11 @@ class Extras5(private val mem: Memory, private val rnd: Random) {
         // 📱 tiempo de pantalla
         if (has(t, "tiempo de pantalla", "cuanto he usado el movil", "cuanto tiempo llevo con el movil", "cuanto uso el movil"))
             return Reply("📱 Miro cuánto has usado el móvil hoy…", Mood.CURIOUS, 0, PetAction.ScreenTime)
+        // 🚗 modo coche: todo por voz, frases cortas
+        if (has(t, "modo coche", "voy conduciendo", "estoy conduciendo")) {
+            return Reply("🚗 Modo coche: te hablo en voz alta con frases cortas y te escucho seguido. ¡Ojos en la carretera! (Di «sal del modo coche» al llegar)", Mood.HAPPY, 1, PetAction.CarMode(true))
+        }
+        if (has(t, "sal del modo coche", "quita el modo coche", "ya he llegado")) return Reply("🅿️ ¡Hemos llegado! Modo coche apagado.", Mood.HAPPY, 0, PetAction.CarMode(false))
         // 🧠 qué cerebro usar
         Regex("^(?:usa solo tu cerebro|no uses claude|solo tu cerebro|cerebro propio)$").find(t)?.let { mem.counters["brainPref"] = 1
             return Reply("🧠 Vale: solo usaré mi cerebro propio (nada sale del móvil salvo que me digas «pregúntale a Claude»).", Mood.HAPPY, 1) }

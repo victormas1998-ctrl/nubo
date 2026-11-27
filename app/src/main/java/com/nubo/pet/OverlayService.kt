@@ -763,9 +763,16 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         val right = Random.nextBoolean(); facingRight = right; walking = true
         moveTo(if (right) screenW - petW else 0, groundY)
         walking = false
-        say("Zzz… 😴", Mood.SLEEPY)
-        repeat(3) { delay(3200); mood = Mood.SLEEPY; if (Random.nextInt(2) == 0) say("Zzz… 💤", Mood.SLEEPY) }
-        say(listOf("¡Ah! ¿Me había dormido? 😳", "Mmm… qué siesta más rica 😌").random(), Mood.HAPPY)
+        // su tienda de campaña, al lado
+        val tw = dp(70); val tp = params(tw, tw).apply { x = if (right) screenW - petW - tw + dp(20) else petW - dp(20); y = groundY + petH - tw - dp(6) }
+        val tent = compose { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("⛺", fontSize = 46.sp) } }
+        val placed = addTemp(tent, tp)
+        try {
+            say("Zzz… 😴", Mood.SLEEPY)
+            repeat(3) { delay(3200); mood = Mood.SLEEPY; if (Random.nextInt(2) == 0) say("Zzz… 💤", Mood.SLEEPY) }
+            say(listOf("¡Ah! ¿Me había dormido? 😳", "Mmm… qué siesta más rica 😌").random(), Mood.HAPPY)
+            delay(1200)
+        } finally { if (placed) removeTemp(tent) }
     }
 
     /** Pompas de jabón que suben por la pantalla: tócalas para explotarlas (+1 🫧 cada una). */
