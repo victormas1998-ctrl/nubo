@@ -60,7 +60,7 @@ import com.nubo.pet.PetViewModel
 fun GamesScreen(vm: PetViewModel, goChat: () -> Unit) {
     var section by rememberSaveable { mutableIntStateOf(0) }
     var mini by rememberSaveable { mutableIntStateOf(0) }
-    if (mini != 0) MiniGameDialog(mini, vm.look) { name, score -> mini = 0; if (score >= 0) vm.miniGameWon(name, score) }
+    if (mini != 0) MiniGameDialog(mini, vm.look, { vm.sensors.tiltX.floatValue }, { vm.sensors.tiltY.floatValue }) { name, score -> mini = 0; if (score >= 0) vm.miniGameWon(name, score) }
     val sections = listOf("🍽️ Comer", "🛁 Cuidar", "🎮 Jugar", "🛒 Tienda")
 
     Box(Modifier.fillMaxSize()) {
@@ -134,6 +134,15 @@ fun GamesScreen(vm: PetViewModel, goChat: () -> Unit) {
                         Tile("🫧", "Atrapa burbujas", "Récord ${vm.bestOf("burbujas")}", true) { mini = 1 }
                         Tile("🃏", "Parejas", "Récord ${vm.bestOf("parejas")}", true) { mini = 2 }
                         Tile("🧩", "Puzle deslizante", "Récord ${vm.bestOf("puzle")}", true) { mini = 3 }
+                        Tile("🏃", "Corredor", "Récord ${vm.bestOf("corredor")}", true) { mini = 4 }
+                        Tile("🎣", "Pesca", "Récord ${vm.bestOf("pesca")}", true) { mini = 5 }
+                        Tile("🥁", "Ritmo", "Récord ${vm.bestOf("ritmo")}", true) { mini = 6 }
+                        Tile("🌀", "Laberinto", "Récord ${vm.bestOf("laberinto")}", true) { mini = 7 }
+                    }
+                    Text("Herramientas", fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Tile("📏", "Nivel de burbuja", "", true) { mini = 8 }
+                        Tile("🔊", "Medidor de ruido", "", true) { mini = 9 }
                     }
                     Text("En el chat", fontWeight = FontWeight.Bold)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

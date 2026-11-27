@@ -155,7 +155,9 @@ class NuboJob : JobService() {
                 val op = OverlayService.prefs(ctx)
                 val overlayRunning = !op.getBoolean("stopped", true) && now - op.getLong("alive", 0L) < 3 * 60_000L
                 val freq = p.getInt("visitMin", 90)
-                if (goodHour && !overlayRunning && now - lastVisit > freq * 60_000L && Random.nextFloat() < 0.6f && Explorer.onHomeScreen(ctx) != false) {
+                // no vuelve los días de la semana en que le mandaste a casa nada más llegar (2 veces o más)
+                val noDay = OverlayService.prefs(ctx).getInt("visitNo-${today.dayOfWeek.value}", 0) >= 2
+                if (goodHour && !noDay && !overlayRunning && now - lastVisit > freq * 60_000L && Random.nextFloat() < 0.6f && Explorer.onHomeScreen(ctx) != false) {
                     p.edit().putLong("lastVisit", now).apply()
                     logAction(ctx, "Te hizo una visita por sorpresa 🦎")
                     startVisit(ctx)

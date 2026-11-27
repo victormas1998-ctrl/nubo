@@ -123,7 +123,13 @@ fun DrawScope.drawScene(scene: Int, hour: Int, time: Float, groundY: Float, rain
         if (night) {
             sky(0xFF0B1030, 0xFF1E2A6B, 0xFF3B3F95); stars(40, 0.17)
             moon(Offset(W * 0.8f, H * 0.18f), H * 0.06f, Color(0xFF151D52))
-            hills(0xFF1F3A3A, 0xFF24503F); seasonal(); return
+            hills(0xFF1F3A3A, 0xFF24503F)
+            for (i in 0 until 8) { // luciérnagas de noche
+                val a = (0.4f + 0.6f * sin(time * 2.5f + i * 1.7f)).coerceIn(0f, 1f)
+                val fx = ((i * 0.131f + sin(time * 0.3f + i) * 0.05f) % 1f + 1f) % 1f * W; val fy = groundY - H * (0.04f + (i % 4) * 0.05f) + sin(time * 1.3f + i) * H * 0.02f
+                drawCircle(Color(0x55FFF59D).copy(alpha = 0.3f * a), 9f, Offset(fx, fy)); drawCircle(Color(0xFFFFF59D).copy(alpha = a), 2.5f, Offset(fx, fy))
+            }
+            seasonal(); return
         }
         if (dusk) {
             sky(0xFFFF9A8B, 0xFFFECFEF, 0xFFFFD9A0)

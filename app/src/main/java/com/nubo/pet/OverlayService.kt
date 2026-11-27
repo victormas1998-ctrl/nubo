@@ -127,7 +127,10 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             ACTION_STOP -> { prefs(this).edit().putBoolean("stopped", true).apply(); stopSelf() }
             // visita por sorpresa: viene un rato y se marcha solo
             ACTION_COME -> walkTo((screenW - petW) / 2) { say(listOf("¡Voy! 🐾", "¿Me llamabas? 😊", "¡Aquí estoy!").random(), Mood.EXCITED) }
-            ACTION_VISIT -> { reloadLook(); if (visitUntil == 0L) visitUntil = System.currentTimeMillis() + Random.nextLong(70_000, 160_000) }
+            ACTION_VISIT -> { reloadLook(); if (visitUntil == 0L) {
+                // si sueles cerrar las visitas enseguida, vienen más cortas
+                val factor = (1f - 0.15f * prefs(this).getInt("visitShort", 0)).coerceIn(0.4f, 1f)
+                visitStart = System.currentTimeMillis(); visitUntil = visitStart + (Random.nextLong(70_000, 160_000) * factor).toLong() } }
             else -> { reloadLook(); visitUntil = 0L }  // paseo normal: se queda
         }
         return START_NOT_STICKY   // si Android lo cierra, no reaparece por sorpresa
@@ -301,7 +304,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                 13 -> peekaboo()
                 14 -> napCorner()
                 15 -> if (Random.nextBoolean()) bubbles() else swing()
-                16 -> if (Random.nextInt(3) == 0) snackParty() else walkTo(rnd(0, screenW - petW))
+                16 -> when (Random.nextInt(4)) { 0 -> snackParty(); 1 -> friendVisit(); else -> walkTo(rnd(0, screenW - petW)) }
                 6 -> say(randomLine(), Mood.HAPPY)
                 7 -> if (look.portalGun) portalJump() else say(randomLine(), Mood.HAPPY)
                 8 -> { mood = Mood.SLEEPY; delay(4000); mood = Mood.HAPPY }
@@ -878,6 +881,41 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         say("¡Me tiroooo! 😆", Mood.EXCITED); fall()
     }
 
+    /** Visita de un amigo ajolote: llega, pasean juntos un rato y se va. */
+    private fun friendVisit() = action {
+        val fw = (petW * 0.8f).toInt(); val fh = (petH * 0.8f).toInt()
+        val fromLeft = petParams.x > screenW / 2
+        val fp = params(fw, fh).apply { x = if (fromLeft) -fw else screenW; y = groundY + petH - fh }
+        val names = listOf("Pipo", "Lola", "Burbu", "Toto")
+        val friend = Look(name = names.random(), color = listOf(0xFF8FB8FF, 0xFFFFD27F, 0xFF7ED957, 0xFFB18CFF).random(), ears = 5, accessory = listOf(0, 1, 6, 9).random(), portalGun = false)
+        var fWalk by androidx.compose.runtime.mutableStateOf(true)
+        var fRight by androidx.compose.runtime.mutableStateOf(fromLeft)
+        val v = compose {
+            Creature(look = friend, mood = Mood.HAPPY, level = 2, walking = fWalk,
+                modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = if (fRight) -1f else 1f })
+        }
+        if (!addTemp(v, fp)) return@action
+        fun moveFriend(x: Int) { fp.x = x; runCatching { wm.updateViewLayout(v, fp) } }
+        try {
+            say("¡Mira! ¡Ha venido mi amigo ${friend.name}! 🦎🦎", Mood.EXCITED)
+            val meet = if (fromLeft) petParams.x - fw + dp(10) else petParams.x + petW - dp(10)
+            val x0 = fp.x
+            tween(1800) { t -> moveFriend((x0 + (meet - x0) * t).toInt()) }
+            fWalk = false; say(listOf("¡Hola, ${friend.name}! 👋", "¡Qué alegría verte! 💖").random(), Mood.LOVE); delay(1500)
+            repeat(3) {
+                val tx = rnd(dp(20) + fw, screenW - petW - dp(20))
+                val sx = petParams.x; val fsx = fp.x; val off = fp.x - petParams.x
+                facingRight = tx > sx; fRight = tx > sx; walking = true; fWalk = true
+                tween(1600) { t -> petParams.x = (sx + (tx - sx) * t).toInt(); update(); moveFriend((fsx + (tx + off - fsx) * t).toInt()) }
+                walking = false; fWalk = false; delay(700)
+            }
+            say("¡Adiós, ${friend.name}! ¡Vuelve pronto! 👋", Mood.HAPPY)
+            fRight = !fromLeft; fWalk = true
+            val fx0 = fp.x; val out = if (fromLeft) -fw else screenW
+            tween(2000) { t -> moveFriend((fx0 + (out - fx0) * t).toInt()) }
+        } finally { removeTemp(v) }
+    }
+
     /** Fiesta de galletas: varias a la vez. */
     private fun snackParty() = action(needsGround = false) {
         say("🎉 ¡FIESTA DE GALLETAS! ¡Atrápalas todas!", Mood.EXCITED)
@@ -908,7 +946,11 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         if (petView != null) { petParams.x = petParams.x.coerceIn(0, maxOf(0, screenW - petW)); petParams.y = petParams.y.coerceAtMost(groundY); update(); fall() }
     }
 
+    private var visitStart = 0L
+
     private fun tap() {
+        // si juegas con él durante una visita, se queda un poco más (hasta 4 min en total)
+        if (visitUntil > 0L) visitUntil = minOf(visitUntil + 20_000, visitStart + 240_000)
         mood = Mood.EXCITED
         say(listOf("¡Jijiji! 🤭", "¡Cosquillas!", "¡Hola! 👋", "¿Me has llamado? 😄").random(), Mood.EXCITED)
         prefs(this).edit().putInt("pets", prefs(this).getInt("pets", 0) + 1).apply()
@@ -919,6 +961,11 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     }
 
     private fun goHome() {
+        // ¿le has mandado a casa nada más llegar de visita? lo apunta para molestar menos
+        if (visitUntil > 0L && System.currentTimeMillis() - visitStart < 25_000) {
+            val p = prefs(this); val dow = java.time.LocalDate.now().dayOfWeek.value
+            p.edit().putInt("visitShort", p.getInt("visitShort", 0) + 1).putInt("visitNo-$dow", p.getInt("visitNo-$dow", 0) + 1).apply()
+        }
         say("¡Me vuelvo a casa! 👋", Mood.SAD)
         scope.launch { delay(1200); prefs(this@OverlayService).edit().putBoolean("stopped", true).apply(); stopSelf() }
     }
