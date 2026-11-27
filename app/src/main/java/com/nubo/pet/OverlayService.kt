@@ -151,12 +151,18 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         registry.currentState = Lifecycle.State.RESUMED
         entrance()
         scope.launch { life() }
+        // se gira a mirar cuando te llega una notificación (si tiene acceso a notificaciones)
+        onNotification = { pkg -> mainHandler.post { lookAtNotification(pkg) } }
+        // saluda cuando desbloqueas el móvil
+        runCatching { androidx.core.content.ContextCompat.registerReceiver(this, unlockReceiver, IntentFilter(Intent.ACTION_USER_PRESENT), androidx.core.content.ContextCompat.RECEIVER_EXPORTED) }
         scope.launch { watchMedia() }
     }
 
     override fun onDestroy() {
         registry.currentState = Lifecycle.State.DESTROYED
         scope.cancel()
+        onNotification = null
+        runCatching { unregisterReceiver(unlockReceiver) }
         prefs(this).edit().putLong("alive", 0L).apply()
         runCatching { petView?.let { wm.removeView(it) } }
         runCatching { snackView?.let { wm.removeView(it) } }
@@ -223,7 +229,9 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                     }
                 }
                 Creature(
-                    look = look, mood = mood, level = level, walking = walking, gadget = gadget,
+                    // con música, se pone los cascos (si no lleva otro accesorio)
+                    look = if (watching?.isVideo == false && look.accessory == 0) look.copy(accessory = 3) else look,
+                    mood = mood, level = level, walking = walking, gadget = gadget,
                     modifier = Modifier.size(dp2((110 * petScale).toInt())).graphicsLayer {
                         rotationZ = rotationDeg
                         scaleX = (if (facingRight) -1f else 1f) * appearScale; scaleY = appearScale
@@ -271,6 +279,9 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             // viendo un vídeo: se queda sentado, sin galletas, y comenta muy de vez en cuando
             val np = watching
             if (np != null) {
+                // dos horas seguidas de vídeos: propone descansar (una vez)
+                if (np.isVideo && watchStart > 0 && now - watchStart > 2 * 3_600_000L && !warnedLong) { warnedLong = true; say("👀 Llevamos 2 horas de vídeos… ¿descansamos los ojos un ratito?", Mood.SLEEPY); continue }
+                if (!np.isVideo && !reduceMotion && Random.nextInt(3) == 0) { dance(); continue }   // con música, baila
                 if (now - lastWatchTalk > Random.nextLong(150_000, 300_000)) { lastWatchTalk = now; say(MediaWatcher.idleLine(np), Mood.CURIOUS) }
                 continue
             }
@@ -289,7 +300,8 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                 12 -> cornerPeel(appear = false)
                 13 -> peekaboo()
                 14 -> napCorner()
-                15 -> bubbles()
+                15 -> if (Random.nextBoolean()) bubbles() else swing()
+                16 -> if (Random.nextInt(3) == 0) snackParty() else walkTo(rnd(0, screenW - petW))
                 6 -> say(randomLine(), Mood.HAPPY)
                 7 -> if (look.portalGun) portalJump() else say(randomLine(), Mood.HAPPY)
                 8 -> { mood = Mood.SLEEPY; delay(4000); mood = Mood.HAPPY }
@@ -306,6 +318,8 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             val nm = getSystemService(android.app.NotificationManager::class.java)
             if (nm.currentInterruptionFilter > android.app.NotificationManager.INTERRUPTION_FILTER_ALL) { watching = null; continue }
             val np = runCatching { MediaWatcher.current(this) }.getOrNull()
+            if (np?.isVideo == true && watching?.isVideo != true) { watchStart = System.currentTimeMillis(); warnedLong = false }
+            if (np == null) watchStart = 0L
             watching = np
             if (np == null) { if (lastMediaKey.isNotEmpty()) { lastMediaKey = ""; say("¿Ya se acabó? ¡Me ha gustado! 👏", Mood.HAPPY) }; continue }
             val key = "${np.pkg}|${np.title}"
@@ -826,6 +840,74 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         }
     }
 
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var watchStart = 0L
+    private var warnedLong = false
+    private var lastNotifLook = 0L
+
+    private val unlockReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (i.action == Intent.ACTION_USER_PRESENT && !dragging && busy?.isActive != true)
+                say(listOf("¡Hola de nuevo! 👋", "¡Has vuelto! Te estaba esperando 🦎", "¡Buenas! ¿Qué hacemos? 😄").random(), Mood.EXCITED)
+        }
+    }
+
+    private fun lookAtNotification(pkg: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastNotifLook < 60_000 || dragging || busy?.isActive == true || visitUntil == -1L) return
+        lastNotifLook = now
+        val label = Explorer.label(this, pkg)
+        action { facingRight = false; tween(250) { rotationDeg = -12f * it }; say("👀 ¡Te ha llegado algo de $label!", Mood.CURIOUS); delay(1500); tween(250) { rotationDeg = -12f * (1 - it) } }
+    }
+
+    /** Baile cuando suena música. */
+    private fun dance() = action {
+        repeat(4) { k -> tween(260) { t -> rotationDeg = kotlin.math.sin(t * 6.283f) * 14f; petParams.y = (groundY - dp(18) * kotlin.math.sin(t * 3.1416f)).toInt(); update() } ; facingRight = k % 2 == 0 }
+        rotationDeg = 0f; petParams.y = groundY; update()
+        if (Random.nextInt(3) == 0) say(listOf("🎶 ¡Este ritmo me encanta!", "💃 *mueve las branquias*", "🎵 la-la-lá").random(), Mood.EXCITED)
+    }
+
+    /** Columpio colgado de un hilo desde arriba. */
+    private fun swing() = action {
+        val x = rnd(dp(30), screenW - petW - dp(30))
+        walking = true; moveTo(x, groundY); walking = false
+        thread = 1f; say("¡Al columpio! 🎠", Mood.EXCITED)
+        moveTo(x, (screenH * 0.28f).toInt(), 120, easeOut)
+        repeat(4) { tween(700) { t -> rotationDeg = kotlin.math.sin(t * 6.283f) * 22f; petParams.x = (x + kotlin.math.sin(t * 6.283f) * dp(30)).toInt(); update() } }
+        rotationDeg = 0f; thread = 0f
+        say("¡Me tiroooo! 😆", Mood.EXCITED); fall()
+    }
+
+    /** Fiesta de galletas: varias a la vez. */
+    private fun snackParty() = action(needsGround = false) {
+        say("🎉 ¡FIESTA DE GALLETAS! ¡Atrápalas todas!", Mood.EXCITED)
+        (0 until 5).map { k -> launch { delay(k * 300L); partySnack() } }.joinAll()
+    }
+
+    private suspend fun partySnack() {
+        val size = dp(54)
+        val p = params(size, size).apply { x = rnd(dp(16), screenW - size - dp(16)); y = rnd(dp(120), groundY) }
+        var eaten = false
+        val emoji = listOf("🍪", "🍩", "🧁", "🍓", "🍬").random()
+        val v = compose { Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { eaten = true } }, contentAlignment = Alignment.Center) { Text(emoji, fontSize = 32.sp) } }
+        if (!addTemp(v, p)) return
+        try {
+            val end = System.currentTimeMillis() + 8000
+            while (!eaten && System.currentTimeMillis() < end) delay(50)
+            if (eaten) {
+                val pr = prefs(this)
+                pr.edit().putInt("coins", pr.getInt("coins", 0) + 1).putInt("xp", pr.getInt("xp", 0) + 1).putInt("snacks", pr.getInt("snacks", 0) + 1).apply()
+                say(listOf("¡Ñam! 😋", "¡Una menos!", "¡Riquísima! 🎉").random(), Mood.EXCITED)
+            }
+        } finally { removeTemp(v) }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // al girar el móvil cambia el suelo: se recoloca y cae a su sitio
+        if (petView != null) { petParams.x = petParams.x.coerceIn(0, maxOf(0, screenW - petW)); petParams.y = petParams.y.coerceAtMost(groundY); update(); fall() }
+    }
+
     private fun tap() {
         mood = Mood.EXCITED
         say(listOf("¡Jijiji! 🤭", "¡Cosquillas!", "¡Hola! 👋", "¿Me has llamado? 😄").random(), Mood.EXCITED)
@@ -921,5 +1003,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         const val ACTION_VISIT = "com.nubo.pet.VISIT"
         const val ACTION_COME = "com.nubo.pet.COME"
         fun prefs(c: Context) = c.getSharedPreferences("overlay", Context.MODE_PRIVATE)
+        /** Aviso de notificación nueva (lo pone el servicio mientras Nubo pasea). */
+        @Volatile var onNotification: ((String) -> Unit)? = null
     }
 }

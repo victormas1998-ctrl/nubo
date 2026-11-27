@@ -10,11 +10,18 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 
 /**
- * Servicio vacío que solo sirve para que Android nos deje ver QUÉ se está reproduciendo
- * (título del vídeo o canción y la app). No lee ni guarda tus notificaciones.
+ * Servicio que sirve para que Android nos deje ver QUÉ se está reproduciendo (título del vídeo o
+ * canción y la app). De las notificaciones solo mira de qué app vienen, para que Nubo se gire a
+ * mirarlas si está paseando por la pantalla: no lee su contenido ni las guarda.
  * Se activa en Ajustes → Acceso a notificaciones → Nubo.
  */
-class MediaListener : NotificationListenerService()
+class MediaListener : NotificationListenerService() {
+    override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?) {
+        val n = sbn ?: return
+        if (n.packageName == packageName || n.isOngoing) return
+        OverlayService.onNotification?.invoke(n.packageName)
+    }
+}
 
 data class NowPlaying(val pkg: String?, val app: String, val title: String?, val isVideo: Boolean)
 

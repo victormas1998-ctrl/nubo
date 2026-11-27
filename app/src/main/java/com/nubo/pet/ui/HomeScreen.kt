@@ -91,8 +91,26 @@ fun HomeScreen(vm: PetViewModel) {
         val last = vm.messages.lastOrNull()
         if (last?.fromPet == true) { bubble = last.text; delay(4500); bubble = null }
     }
+    var voiceLoop by remember { mutableStateOf(false) }
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        if (r.resultCode == Activity.RESULT_OK) r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { vm.send(it) }
+        val heard = if (r.resultCode == Activity.RESULT_OK) r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() else null
+        voiceLoop = heard != null
+        heard?.let { vm.send(it) }
+    }
+    fun launchMic() = runCatching {
+        vm.internalNavigation()
+        mic.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
+            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Habla con ${vm.look.name} 🦎"))
+    }
+    // conversación continua: tras responder, vuelve a escuchar (si hablaste por voz)
+    LaunchedEffect(vm.thinking) {
+        if (!vm.thinking && voiceLoop && vm.continuousVoice) {
+            delay((1500L + (vm.messages.lastOrNull()?.text?.length ?: 0) * 45L).coerceAtMost(9000L))
+            if (voiceLoop) launchMic()
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -150,14 +168,7 @@ fun HomeScreen(vm: PetViewModel) {
                 Spacer(Modifier.size(6.dp))
                 val pulse = rememberInfiniteTransition(label = "mic").animateFloat(1f, 1.12f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "p")
                 if (input.isBlank()) FilledIconButton(modifier = Modifier.graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }, onClick = {
-                    runCatching {
-                        vm.internalNavigation()
-                        mic.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
-                            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Habla con ${vm.look.name} 🦎"))
-                    }
+                    launchMic()
                 }) { Text("🎤") }
                 else FilledIconButton(onClick = { vm.send(input); input = "" }, enabled = !vm.thinking) { Text("➤") }
             }

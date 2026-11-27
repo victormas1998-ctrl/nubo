@@ -34,7 +34,10 @@ import kotlin.random.Random
 class PetViewModel(app: Application) : AndroidViewModel(app) {
     private val mem = Memory(File(app.filesDir, "nubo.json")).apply { load() }
     private val llm = LocalLlm(app)
-    private val claude = ClaudeHelper(app).apply { apiKey = mem.claudeKey }
+    private val claude = ClaudeHelper(app).apply {
+        apiKey = KeyCrypt.decrypt(mem.claudeKey)
+        if (mem.claudeKey.isNotBlank() && !mem.claudeKey.startsWith("enc1:")) mem.claudeKey = KeyCrypt.encrypt(mem.claudeKey)   // migra claves antiguas
+    }
     private val knowledge = loadKnowledge(app)
     private val brain = Brain(mem, llm, knowledge)
     val sensors = SensorHub(app)
@@ -84,6 +87,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     var vacation by mutableStateOf(NuboJob.prefs(app).getBoolean("vacation", false)); private set
     var voiceShort by mutableStateOf(mem.count("voiceShort") == 1); private set
     var homeScale by mutableIntStateOf(mem.counters["homeScale"] ?: 100); private set
+    var continuousVoice by mutableStateOf(mem.count("contVoice") == 1); private set
     // ---- tanda 9: cuidados
     /** Suciedad 0..100: sube con el tiempo y al explorar; el baño la quita. */
     var dirt by mutableFloatStateOf((mem.counters["dirt"] ?: 0).toFloat()); private set
@@ -628,6 +632,22 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     /** ¿Está lloviendo según el último parte (de hace menos de 3 h)? Para el escenario. */
     val rainingNow: Boolean get() = (System.currentTimeMillis() / 60_000).toInt() - mem.count("wxAt") < 180 && mem.count("wxCode").let { it in 51..67 || it in 80..82 || it in 95..99 }
 
+    fun changeContinuousVoice(v: Boolean) { continuousVoice = v; setCounter("contVoice", if (v) 1 else 0) }
+
+    // ---------------- conjuntos guardados ----------------
+    fun savedOutfits(): List<String> { memVersion; return mem.lists["conjuntos"].orEmpty().toList() }
+    fun saveOutfit() {
+        val l = mem.list("conjuntos"); if (l.size >= 12) { say("Ya tienes 12 conjuntos guardados: borra alguno primero 👗", Mood.CURIOUS); return }
+        l += "Conjunto ${l.size + 1}|${look.color}|${look.eyes}|${look.accessory}|${look.ears}|${look.pattern}|${look.scene}|${look.outfit}"
+        memVersion++; save(); say("👗 ¡Conjunto guardado! Lo tienes en Estilo para ponértelo cuando quieras.", Mood.EXCITED)
+    }
+    fun applyOutfit(e: String) {
+        val p = e.split('|'); if (p.size < 8) return
+        updateLook(look.copy(color = p[1].toLongOrNull() ?: look.color, eyes = p[2].toIntOrNull() ?: 0, accessory = p[3].toIntOrNull() ?: 0,
+            ears = p[4].toIntOrNull() ?: 5, pattern = p[5].toIntOrNull() ?: 0, scene = p[6].toIntOrNull() ?: 0, outfit = p[7].toIntOrNull() ?: 0))
+    }
+    fun deleteOutfit(e: String) { mem.list("conjuntos").remove(e); memVersion++; save() }
+
     fun changeHomeScale(v: Int) { homeScale = v; setCounter("homeScale", v) }
 
     /** Comenta cuando enchufas el móvil (solo con la app abierta). */
@@ -855,7 +875,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setClaudeKey(key: String) {
-        mem.claudeKey = key.trim(); claude.apiKey = mem.claudeKey; claudeOn = claude.configured; save()
+        claude.apiKey = key.trim(); mem.claudeKey = KeyCrypt.encrypt(key.trim()); claudeOn = claude.configured; save()
         say(if (claudeOn) "¡Conectado con Claude! 🤝 Cuando tengas internet y no sepa algo, se lo preguntaré y lo aprenderé." else "Esa clave no parece válida (empieza por sk-ant-…) 🤔", if (claudeOn) Mood.EXCITED else Mood.CURIOUS)
     }
 
@@ -995,6 +1015,20 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
             }
             // caminar tú le da energía a él
             val st = steps()
+            // 👣 ¿hoy has andado más que tu media de la última semana?
+            if (st >= 0) {
+                val d = LocalDate.now().toEpochDay().toInt()
+                if (mem.count("stepsHistDay") != d) {
+                    if (mem.count("stepsHistDay") != 0) mem.list("stepsHist").let { it += mem.count("stepsLast").toString(); while (it.size > 7) it.removeAt(0) }
+                    mem.counters["stepsHistDay"] = d
+                }
+                mem.counters["stepsLast"] = st
+                val hist = mem.lists["stepsHist"].orEmpty().mapNotNull { it.toIntOrNull() }
+                if (foreground && hist.size >= 3 && mem.count("stepsBeat") != d) {
+                    val avg = hist.average().toInt()
+                    if (avg > 1000 && st > avg) { mem.counters["stepsBeat"] = d; say("👣 ¡Hoy ya has andado más que tu media ($avg pasos)! Toma ya 🏆", Mood.EXCITED); fx.tryEmit(Fx.CONFETTI) }
+                }
+            }
             if (st > 0) {
                 val seen = mem.count("stepsSeen")
                 if (st > seen && seen > 0) energy = (energy + (st - seen) / 200f).coerceAtMost(100f)

@@ -95,6 +95,19 @@ fun StyleScreen(vm: PetViewModel) {
         Chooser("Estampado", Unlocks.patterns, look.pattern, lvl) { vm.updateLook(look.copy(pattern = it)) }
         Chooser("Accesorios", Unlocks.accessories, look.accessory, lvl) { vm.updateLook(look.copy(accessory = it)) }
         Chooser("Disfraz", Unlocks.outfits, look.outfit, lvl) { vm.updateLook(look.copy(outfit = it)) }
+        // 👗 conjuntos favoritos
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("👗 Conjuntos guardados", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton(onClick = { vm.saveOutfit() }) { Text("Guardar el actual") }
+        }
+        val saved = vm.savedOutfits()
+        if (saved.isEmpty()) Text("Guarda combinaciones de color, accesorio, disfraz y escenario para cambiar de look con un toque.", style = MaterialTheme.typography.bodySmall)
+        else FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            saved.forEach { e ->
+                FilterChip(selected = false, onClick = { vm.applyOutfit(e) }, label = { Text(e.substringBefore('|')) },
+                    trailingIcon = { Text("✕", Modifier.clickable { vm.deleteOutfit(e) }) })
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("🫧 Lanzaportales", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -264,6 +277,7 @@ private fun VoiceCard(vm: PetViewModel) {
             Text("Tono: ${vm.voicePitch} %", style = MaterialTheme.typography.labelLarge)
             androidx.compose.material3.Slider(value = vm.voicePitch.toFloat(), onValueChange = { vm.changeVoiceTune(pitch = it.toInt()) },
                 onValueChangeFinished = { vm.testVoice() }, valueRange = 50f..200f, steps = 14)
+            ToggleRow("🔁 Conversación continua", "Después de responderte por voz, vuelve a escucharte solo", vm.continuousVoice) { vm.changeContinuousVoice(it) }
             ToggleRow("✂️ Solo frases cortas", "Lee en voz alta solo la primera frase de las respuestas largas", vm.voiceShort) { vm.changeVoiceShort(it) }
             Text("De noche habla en susurros y, si pones el móvil boca abajo, se calla.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
             Text("Voz del móvil", style = MaterialTheme.typography.labelLarge)
