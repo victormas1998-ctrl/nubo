@@ -11,6 +11,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -156,8 +158,8 @@ fun Creature(
     }
     // pellizcar para hacer zoom en la cara y girarlo con dos dedos (vuelve solo al soltar)
     if (onTap != null) gestures = gestures.pointerInput(Unit) {
-        androidx.compose.foundation.gestures.awaitEachGesture {
-            androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = false)
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
             var multi = false
             do {
                 val ev = awaitPointerEvent()
