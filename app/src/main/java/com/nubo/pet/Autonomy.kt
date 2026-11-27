@@ -73,6 +73,11 @@ class NuboJob : JobService() {
                 // 🎂 cumpleaños
                 if (mem.count("bdayMonth") == today.monthValue && mem.count("bdayDay") == today.dayOfMonth && !inBed && once("bday", "${today.year}"))
                     Tools.notify(ctx, "🎂 ¡¡Feliz cumpleaños$who!!", "$name te ha preparado una fiesta de burbujas 🫧🎉 ¡Entra a verla!")
+                // 🎂 fechas importantes de otras personas
+                mem.dates.filter { it.value.first == today.monthValue && it.value.second == today.dayOfMonth }.keys.forEach { k ->
+                    if (!inBed && minute >= 9 * 60 && once("date-$k", "${today.year}"))
+                        Tools.notify(ctx, "🎂 ¡Hoy es el $k!", "$name te lo recuerda: ¿le escribes o le llamas? 💌")
+                }
                 // ☀️ buenos días (hasta 90 min después de tu hora de levantarte)
                 if (mem.sleepOn && minute in mem.wakeMin until mem.wakeMin + 90 && once("morning", today.toString()))
                     Tools.notify(ctx, "☀️ ¡Buenos días$who!", listOf("$name se ha despertado con ganas de aprender algo nuevo 🤓",

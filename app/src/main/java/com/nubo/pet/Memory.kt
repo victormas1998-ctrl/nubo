@@ -59,6 +59,18 @@ class Memory(private val file: File) {
     val todos = ArrayList<String>()
     /** Diario de gratitud (día, por qué). */
     val gratitude = ArrayList<Pair<Long, String>>()
+    /** Listas con nombre: «pelis», «libros», «feliz», «regalos:mama»… */
+    val lists = LinkedHashMap<String, ArrayList<String>>()
+    /** Gustos de otras personas: «mi madre» -> [«las orquídeas»]. */
+    val people = LinkedHashMap<String, ArrayList<String>>()
+    /** Fechas importantes de otros: etiqueta -> (mes, día). */
+    val dates = LinkedHashMap<String, Pair<Int, Int>>()
+    /** Hábitos: nombre -> (racha, último día hecho). */
+    val habits = LinkedHashMap<String, Pair<Int, Long>>()
+    /** Tipos de cambio aprendidos: «eur>usd» -> 1.08. */
+    val rates = LinkedHashMap<String, Double>()
+    var stopwatch = 0L
+    fun list(k: String) = lists.getOrPut(k) { ArrayList() }
 
     fun inc(k: String, n: Int = 1): Int { val v = (counters[k] ?: 0) + n; counters[k] = v; return v }
     fun count(k: String) = counters[k] ?: 0
@@ -117,6 +129,7 @@ class Memory(private val file: File) {
             o.optJSONArray("notes")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { notes += it.getString(0) to it.getLong(1) } }
             o.optJSONArray("shopping")?.let { a -> for (i in 0 until a.length()) shopping += a.getString(i) }
             o.optJSONArray("todos")?.let { a -> for (i in 0 until a.length()) todos += a.getString(i) }
+            o.optJSONObject("x2")?.let { x -> loadX2(x) }
             o.optJSONArray("gratitude")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { gratitude += it.getLong(0) to it.getString(1) } }
             o.optJSONArray("chat")?.let { a ->
                 for (i in 0 until a.length()) a.getJSONArray(i).let { chat += ChatMsg(it.getBoolean(0), it.getString(1), it.getLong(2)) }
@@ -156,10 +169,31 @@ class Memory(private val file: File) {
         o.put("shopping", JSONArray().apply { shopping.takeLast(60).forEach { put(it) } })
         o.put("todos", JSONArray().apply { todos.takeLast(60).forEach { put(it) } })
         o.put("gratitude", JSONArray().apply { gratitude.takeLast(200).forEach { put(JSONArray().put(it.first).put(it.second)) } })
+        o.put("x2", saveX2())
         o.put("bed", bedMin).put("wake", wakeMin).put("useAlarms", useAlarms).put("sleepOn", sleepOn)
         o.put("sleepUntil", sleepUntil).put("lastWake", lastWake)
         o.put("chat", JSONArray().apply { chat.takeLast(80).forEach { put(JSONArray().put(it.fromPet).put(it.text).put(it.time)) } })
         return o.toString()
+    }
+
+    private fun saveX2(): JSONObject {
+        val x = JSONObject()
+        x.put("lists", JSONObject().apply { lists.forEach { (k, v) -> put(k, JSONArray().apply { v.takeLast(100).forEach { put(it) } }) } })
+        x.put("people", JSONObject().apply { people.forEach { (k, v) -> put(k, JSONArray().apply { v.takeLast(30).forEach { put(it) } }) } })
+        x.put("dates", JSONObject().apply { dates.forEach { (k, v) -> put(k, JSONArray().put(v.first).put(v.second)) } })
+        x.put("habits", JSONObject().apply { habits.forEach { (k, v) -> put(k, JSONArray().put(v.first).put(v.second)) } })
+        x.put("rates", JSONObject().apply { rates.forEach { (k, v) -> put(k, v) } })
+        x.put("sw", stopwatch)
+        return x
+    }
+
+    private fun loadX2(x: JSONObject) {
+        x.optJSONObject("lists")?.let { o -> o.keys().forEach { k -> o.optJSONArray(k)?.let { a -> lists[k] = ArrayList((0 until a.length()).map { a.getString(it) }) } } }
+        x.optJSONObject("people")?.let { o -> o.keys().forEach { k -> o.optJSONArray(k)?.let { a -> people[k] = ArrayList((0 until a.length()).map { a.getString(it) }) } } }
+        x.optJSONObject("dates")?.let { o -> o.keys().forEach { k -> o.optJSONArray(k)?.let { a -> dates[k] = a.getLong(0).toInt() to a.getLong(1).toInt() } } }
+        x.optJSONObject("habits")?.let { o -> o.keys().forEach { k -> o.optJSONArray(k)?.let { a -> habits[k] = a.getLong(0).toInt() to a.getLong(1) } } }
+        x.optJSONObject("rates")?.let { o -> o.keys().forEach { k -> o.optDouble(k).takeIf { !it.isNaN() }?.let { rates[k] = it } } }
+        stopwatch = x.optLong("sw")
     }
 
     @Synchronized fun write(json: String) {
@@ -170,7 +204,7 @@ class Memory(private val file: File) {
 
     fun wipe() {
         facts.clear(); objects.clear(); places.clear(); likes.clear(); interests.clear()
-        asked.clear(); trail.clear(); chat.clear(); achievements.clear(); counters.clear(); watched.clear(); moodLog.clear(); notes.clear(); shopping.clear(); todos.clear(); gratitude.clear(); streak = 0; xp = 0; userName = null; look = Look()
+        asked.clear(); trail.clear(); chat.clear(); achievements.clear(); counters.clear(); watched.clear(); moodLog.clear(); notes.clear(); shopping.clear(); todos.clear(); gratitude.clear(); lists.clear(); people.clear(); dates.clear(); habits.clear(); rates.clear(); stopwatch = 0L; streak = 0; xp = 0; userName = null; look = Look()
         energy = 80f; happiness = 70f
     }
 }
