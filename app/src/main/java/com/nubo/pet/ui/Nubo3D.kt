@@ -70,6 +70,7 @@ private fun heart(cx: Float, cy: Float, s: Float) = Path().apply {
 fun DrawScope.drawNubo3D(
     look: Look, mood: Mood, level: Int, b: Float, st: Float, spin: Float, walking: Boolean,
     blink: Float, squash: Float, hop: Float, tx: Float, ty: Float, waveT: Float = 0f, gadget: Boolean = false,
+    yawn: Float = 0f,
 ) {
     val yaw = tx * 0.55f
     val pitch = ty * 0.28f
@@ -158,7 +159,7 @@ fun DrawScope.drawNubo3D(
     if (look.ears in 1..4) parts += (-R * 0.3f) to { drawEarsFor(look.ears, s(0f, 0f).x, cy - ry, rx, ry, R, base, b) }
 
     // cuerpo
-    parts += 0f to { body(look, mood, base, cx, cy, rx, ry, rz, R, yaw, pitch, b, blink, tx, ty, spin, ::s) }
+    parts += 0f to { body(look, mood, base, cx, cy, rx, ry, rz, R, yaw, pitch, b, blink, tx, ty, spin, ::s, yawn) }
     // accesorios 3D (cada pieza con su profundidad: lo que queda detrás de la cabeza se tapa)
     accessory3D(parts, seasonalAccessory(look.accessory), R, yaw, pitch, b, ::s)
     outfit3D(parts, look.outfit, cx, cy, R, yaw, ground, ::s)
@@ -299,6 +300,7 @@ private fun DrawScope.accessory3D(parts: ArrayList<Pair<Float, () -> Unit>>, acc
 private fun DrawScope.body(
     look: Look, mood: Mood, base: Color, cx: Float, cy: Float, rx: Float, ry: Float, rz: Float, R: Float,
     yaw: Float, pitch: Float, b: Float, blink: Float, tx: Float, ty: Float, spin: Float, s: (Float, Float) -> P3,
+    yawn: Float = 0f,
 ) {
     // volumen
     ball(cx, cy, rx, ry, base)
@@ -335,6 +337,9 @@ private fun DrawScope.body(
         val p = s(i * 0.68f, -0.08f); if (p.nz < 0.1f) continue
         drawOval(Brush.radialGradient(listOf(Color(0x8CFF6E96), Color.Transparent), Offset(p.x, p.y), R * 0.17f),
             Offset(p.x - R * 0.17f * p.nz, p.y - R * 0.12f), Size(R * 0.34f * p.nz, R * 0.24f))
+        if (mood == Mood.LOVE) // rubor extra cuando le dices algo bonito
+            drawOval(Brush.radialGradient(listOf(Color(0xB3FF4F7B), Color.Transparent), Offset(p.x, p.y), R * 0.24f),
+                Offset(p.x - R * 0.24f * p.nz, p.y - R * 0.16f), Size(R * 0.48f * p.nz, R * 0.32f))
     }
     val er = R * (if (look.eyes == 1) 0.18f else if (look.eyes == 2) 0.1f else 0.15f)
     for (i in listOf(-1, 1)) {
@@ -358,7 +363,7 @@ private fun DrawScope.body(
                     val iris = when (look.eyes) { 1 -> Color(0xFF2A6CF0); 4 -> Color(0xFF6A3FD0); else -> Color(0xFF3B2140) }
                     drawCircle(Brush.radialGradient(0f to iris.lit(0.35f), 0.45f to iris, 1f to iris.shade(0.7f), center = Offset(e.x + lx - er * 0.3f, e.y + ly - er * 0.35f), radius = er * 1.1f), er, Offset(e.x, e.y))
                     if (look.eyes == 4) drawPath(starPath(e.x + lx, e.y + ly, er * 0.55f, er * 0.24f), Color(0xFFFFD23F))
-                    else drawCircle(Color(0xD90A0514), er * 0.42f, Offset(e.x + lx, e.y + ly))
+                    else drawCircle(Color(0xD90A0514), er * (if (mood == Mood.CURIOUS) 0.58f else 0.42f), Offset(e.x + lx, e.y + ly)) // curioso: pupilas grandes
                     drawOval(Color.White.copy(alpha = 0.95f), Offset(e.x - er * 0.67f + lx * 0.5f, e.y - er * 0.62f), Size(er * 0.64f, er * 0.48f))
                     drawCircle(Color.White.copy(alpha = 0.8f), er * 0.12f, Offset(e.x + er * 0.38f, e.y + er * 0.35f))
                     if (blink > 0f) drawRect(base.lit(0.1f), Offset(e.x - er * 1.2f, e.y - er * 1.2f), Size(er * 2.4f, er * 2.4f * blink))
@@ -370,11 +375,23 @@ private fun DrawScope.body(
             Mood.SAD -> drawLine(INK3, Offset(e.x - i * er, e.y - er * 1.5f), Offset(e.x + i * er * 0.6f, e.y - er * 1.95f), R * 0.045f, StrokeCap.Round)
             Mood.CURIOUS -> if (i == 1) drawLine(INK3, Offset(e.x - er, e.y - er * 1.9f), Offset(e.x + er, e.y - er * 2.2f), R * 0.045f, StrokeCap.Round)
             Mood.HUNGRY -> drawLine(INK3, Offset(e.x - er, e.y - er * 1.7f), Offset(e.x + er, e.y - er * 1.7f), R * 0.04f, StrokeCap.Round)
+            Mood.EXCITED -> { // lágrimas de risa
+                val tx0 = e.x + i * er * 1.25f; val ty0 = e.y + er * 0.3f + b * er * 0.4f
+                drawPath(Path().apply { moveTo(tx0, ty0 - er * 0.35f); quadraticTo(tx0 + er * 0.28f, ty0 + er * 0.05f, tx0, ty0 + er * 0.22f); quadraticTo(tx0 - er * 0.28f, ty0 + er * 0.05f, tx0, ty0 - er * 0.35f) },
+                    Color(0xCC8FD8FF))
+            }
             else -> {}
         }
     }
+    // gota de sudor (mareado o agobiado)
+    if (mood == Mood.DIZZY) { val d = s(0.8f, 0.75f); if (d.nz > 0f) drawPath(Path().apply {
+        moveTo(d.x, d.y - R * 0.12f); quadraticTo(d.x + R * 0.09f, d.y + R * 0.02f, d.x, d.y + R * 0.07f); quadraticTo(d.x - R * 0.09f, d.y + R * 0.02f, d.x, d.y - R * 0.12f) }, Color(0xCC8FD8FF)) }
     // boca: curva sobre la superficie
-    if (mood == Mood.EXCITED || mood == Mood.HUNGRY) {
+    if (yawn > 0.05f) { // bostezo
+        val m = s(0f, -0.25f); val k = max(0.3f, m.nz)
+        drawOval(INK3, Offset(m.x - R * 0.13f * k * yawn, m.y - R * 0.12f * yawn), Size(R * 0.26f * k * yawn, R * 0.28f * yawn))
+        drawOval(Color(0xFFFF7A9C), Offset(m.x - R * 0.07f * k * yawn, m.y + R * 0.02f * yawn), Size(R * 0.14f * k * yawn, R * 0.1f * yawn))
+    } else if (mood == Mood.EXCITED || mood == Mood.HUNGRY) {
         val m = s(0f, -0.28f)
         drawArc(INK3, 0f, 180f, true, Offset(m.x - R * 0.18f * max(0.3f, m.nz), m.y - R * 0.13f), Size(R * 0.36f * max(0.3f, m.nz), R * 0.26f))
         drawOval(Color(0xFFFF7A9C), Offset(m.x - R * 0.09f * max(0.3f, m.nz), m.y + R * 0.02f), Size(R * 0.18f * max(0.3f, m.nz), R * 0.1f))

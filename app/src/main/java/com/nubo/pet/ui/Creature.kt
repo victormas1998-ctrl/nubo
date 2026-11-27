@@ -11,11 +11,16 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.calculateRotation
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -80,7 +85,13 @@ fun Creature(
     val lookX = remember { Animatable(0f) }
     val lookY = remember { Animatable(0f) }
     val wave = remember { Animatable(0f) }
+    val yawn = remember { Animatable(0f) }
+    val zoom = remember { Animatable(1f) }
+    val yawExtra = remember { Animatable(0f) }
+    val shiver = remember { Animatable(0f) }
+    var sneezeText by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
+    val moodNow by rememberUpdatedState(mood)
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -92,8 +103,11 @@ fun Creature(
     LaunchedEffect(Unit) {
         while (true) {
             delay(Random.nextLong(1800, 4200))
-            when (Random.nextInt(6)) {
-                0 -> { wave.snapTo(0f); wave.animateTo(1f, tween(1400, easing = LinearEasing)); wave.snapTo(0f) }
+            when (Random.nextInt(if (moodNow == Mood.SLEEPY) 4 else 40)) {
+                // estornudo muy de vez en cuando (o bostezo si tiene sueño)
+                3 -> if (moodNow == Mood.SLEEPY) { yawn.animateTo(1f, tween(700)); delay(600); yawn.animateTo(0f, tween(500)) }
+                     else { squash.animateTo(-0.5f, tween(450)); sneezeText = 1f; squash.animateTo(0.9f, tween(90)); squash.animateTo(0f, spring(0.3f, 300f)); delay(700); sneezeText = 0f }
+                0, 4, 5, 6, 7, 8, 9 -> { wave.snapTo(0f); wave.animateTo(1f, tween(1400, easing = LinearEasing)); wave.snapTo(0f) }
                 1, 2 -> { lookX.animateTo(0f, tween(400)); lookY.animateTo(0f, tween(400)) }
                 else -> {
                     launch { lookX.animateTo(Random.nextFloat() * 1.6f - 0.8f, spring(0.6f, 120f)) }
@@ -102,8 +116,24 @@ fun Creature(
             }
         }
     }
+    val prevMood = remember { arrayOf(mood) }
     LaunchedEffect(mood) {
+        val was = prevMood[0]; prevMood[0] = mood
+        if (was == Mood.SLEEPY && mood != Mood.SLEEPY) { // estiramiento al despertar
+            squash.animateTo(-1f, tween(600)); delay(300); squash.animateTo(0f, spring(0.4f, 200f))
+        }
         if (mood == Mood.EXCITED || mood == Mood.LOVE) { hop.animateTo(1f, tween(140)); hop.animateTo(0f, spring(0.35f, 400f)) }
+    }
+    // saltos de alegría al subir de nivel
+    val prevLevel = remember { intArrayOf(level) }
+    LaunchedEffect(level) {
+        if (level > prevLevel[0]) repeat(3) { hop.animateTo(1.4f, tween(160)); hop.animateTo(0f, tween(220)) }
+        prevLevel[0] = level
+    }
+    // tiritera de frío en la nieve y en invierno
+    LaunchedEffect(look.scene) {
+        val cold = look.scene == 5 || java.time.LocalDate.now().monthValue in listOf(12, 1, 2) && look.scene in listOf(0, 1)
+        while (cold) { delay(Random.nextLong(6000, 14000)); repeat(10) { shiver.snapTo(if (it % 2 == 0) 1f else -1f); delay(45) }; shiver.snapTo(0f) }
     }
     val paint = remember {
         android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; isFakeBoldText = true }
@@ -112,7 +142,10 @@ fun Creature(
     var gestures: Modifier = Modifier
     if (onTap != null || onDoubleTap != null || onLongPress != null) gestures = gestures.pointerInput(Unit) {
         detectTapGestures(
-            onTap = {
+            onTap = { pos ->
+                // mira hacia donde le tocas
+                scope.launch { lookX.animateTo(((pos.x - size.width / 2f) / (size.width / 2f)).coerceIn(-1f, 1f), spring(0.6f, 200f)) }
+                scope.launch { lookY.animateTo(((pos.y - size.height / 2f) / (size.height / 2f)).coerceIn(-1f, 1f) * 0.6f, spring(0.6f, 200f)) }
                 onTap?.invoke(); scope.launch { squash.snapTo(1f); squash.animateTo(0f, spring(0.3f, 300f)) }
                 // con las botas de muelles, cada toque es un salto enorme
                 if (look.outfit == 3) scope.launch { hop.animateTo(2.2f, tween(260)); hop.animateTo(0f, spring(0.25f, 160f)) }
@@ -120,6 +153,23 @@ fun Creature(
             onDoubleTap = { onDoubleTap?.invoke(); scope.launch { hop.animateTo(1.6f, tween(180)); hop.animateTo(0f, spring(0.3f, 200f)) }; scope.launch { twirl.snapTo(0f); twirl.animateTo(360f, tween(600)) } },
             onLongPress = { onLongPress?.invoke(); scope.launch { squash.animateTo(-0.8f, tween(250)); squash.animateTo(0f, spring(0.25f, 200f)) } },
         )
+    }
+    // pellizcar para hacer zoom en la cara y girarlo con dos dedos (vuelve solo al soltar)
+    if (onTap != null) gestures = gestures.pointerInput(Unit) {
+        androidx.compose.foundation.gestures.awaitEachGesture {
+            androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = false)
+            var multi = false
+            do {
+                val ev = awaitPointerEvent()
+                if (ev.changes.count { it.pressed } >= 2) {
+                    multi = true
+                    val z = ev.calculateZoom(); val r = ev.calculateRotation()
+                    scope.launch { zoom.snapTo((zoom.value * z).coerceIn(1f, 1.8f)); yawExtra.snapTo((yawExtra.value + r / 60f).coerceIn(-1f, 1f)) }
+                    ev.changes.forEach { it.consume() }
+                }
+            } while (ev.changes.any { it.pressed })
+            if (multi) { scope.launch { zoom.animateTo(1f, spring(0.5f, 120f)) }; scope.launch { yawExtra.animateTo(0f, spring(0.5f, 120f)) } }
+        }
     }
     if (onStroke != null) gestures = gestures.pointerInput(Unit) {
         var acc = 0f
@@ -133,9 +183,20 @@ fun Creature(
         val stage = when { level >= 6 -> 1f; level >= 3 -> 0.9f; else -> 0.78f }
         val r = size.minDimension * 0.30f * stage
         if (showScene) drawScene(look.scene, LocalTime.now().hour, clock.value, center.y + r)
-        withTransform({ rotate(twirl.value, center) }) {
+        // burbujitas cuando camina
+        if (walking) for (k in 0 until 3) {
+            val t = (clock.value * 1.5f + k * 0.33f) % 1f
+            drawCircle(Color.White.copy(alpha = 0.5f * (1 - t)), r * 0.05f * (1 + t), Offset(center.x + (k - 1) * r * 0.4f, center.y + r * 0.95f - t * r * 0.6f), style = Stroke(r * 0.015f))
+        }
+        withTransform({ translate(shiver.value * r * 0.03f, 0f); rotate(twirl.value, center); scale(zoom.value, zoom.value, center) }) {
             drawNubo3D(look, mood, level, breath.value, step.value, spin.value, walking, blink.value, squash.value, hop.value,
-                (tiltX() + lookX.value).coerceIn(-1f, 1f), (tiltY() + lookY.value).coerceIn(-1f, 1f), wave.value, gadget)
+                (tiltX() + lookX.value + yawExtra.value).coerceIn(-1f, 1f), (tiltY() + lookY.value).coerceIn(-1f, 1f), wave.value, gadget, yawn.value)
+        }
+        if (sneezeText > 0f) {
+            paint.color = if (showScene) android.graphics.Color.WHITE else android.graphics.Color.DKGRAY
+            paint.textSize = r * 0.32f; paint.alpha = 255
+            drawContext.canvas.nativeCanvas.drawText("¡Achís!", center.x + r * 0.55f, center.y - r * 0.95f, paint)
+            for (k in 0 until 4) drawCircle(Color(0x998FD8FF), r * 0.035f, Offset(center.x + r * (0.5f + k * 0.18f), center.y - r * (0.05f - k * 0.04f)))
         }
         if (mood == Mood.SLEEPY) {
             val b = breath.value
