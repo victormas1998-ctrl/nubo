@@ -56,6 +56,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.joinAll
 import java.io.File
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -111,8 +112,11 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     private fun dp(v: Int) = (v * dens).toInt()
     private val screenW get() = resources.displayMetrics.widthPixels
     private val screenH get() = resources.displayMetrics.heightPixels
-    private val petW get() = dp(140)
-    private val petH get() = dp(160)
+    /** Tamaño elegido en Estilo (70–130 %). */
+    private val petScale by lazy { prefs(this).getFloat("scale", 1f).coerceIn(0.7f, 1.3f) }
+    private val petW get() = maxOf(dp(120), (dp(140) * petScale).toInt())
+    private val petH get() = dp(44) + (dp(116) * petScale).toInt()
+    private val reduceMotion get() = prefs(this).getBoolean("reduceMotion", false)
     private val groundY get() = screenH - petH - dp(90)
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -122,6 +126,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         when (intent?.action) {
             ACTION_STOP -> { prefs(this).edit().putBoolean("stopped", true).apply(); stopSelf() }
             // visita por sorpresa: viene un rato y se marcha solo
+            ACTION_COME -> walkTo((screenW - petW) / 2) { say(listOf("¡Voy! 🐾", "¿Me llamabas? 😊", "¡Aquí estoy!").random(), Mood.EXCITED) }
             ACTION_VISIT -> { reloadLook(); if (visitUntil == 0L) visitUntil = System.currentTimeMillis() + Random.nextLong(70_000, 160_000) }
             else -> { reloadLook(); visitUntil = 0L }  // paseo normal: se queda
         }
@@ -140,7 +145,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             ServiceCompat.startForeground(this, 77, notification(),
                 if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
             check(android.provider.Settings.canDrawOverlays(this)) { "sin permiso de superposición" }
-            petView = compose { PetContent() }.also { wm.addView(it, petParams) }
+            petView = compose { PetContent() }.also { it.alpha = prefs(this).getFloat("alpha", 1f).coerceIn(0.4f, 1f); wm.addView(it, petParams) }
         }.isSuccess
         if (!ok) { prefs(this).edit().putBoolean("stopped", true).apply(); stopSelf(); return }
         registry.currentState = Lifecycle.State.RESUMED
@@ -199,7 +204,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                 }
                 Creature(
                     look = look, mood = mood, level = level, walking = walking, gadget = gadget,
-                    modifier = Modifier.size(dp2(110)).graphicsLayer {
+                    modifier = Modifier.size(dp2((110 * petScale).toInt())).graphicsLayer {
                         rotationZ = rotationDeg
                         scaleX = (if (facingRight) -1f else 1f) * appearScale; scaleY = appearScale
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, if (appearScale < 1f) 1f else 0.5f)
@@ -252,13 +257,19 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             if (snackView == null && now > nextSnack) { spawnSnack(); nextSnack = now + Random.nextLong(25_000, 60_000); continue }
             // modo explorador: abre una de las apps que elegiste (solo si estás en la pantalla de inicio)
             if (tryExplore(now)) continue
-            when (Random.nextInt(15)) {
+            if (reduceMotion) {   // animaciones reducidas: solo paseos tranquilos, frases y siestas
+                when (Random.nextInt(6)) { 0, 1, 2 -> walkTo(rnd(0, screenW - petW)); 3 -> napCorner(); else -> say(randomLine(), Mood.HAPPY) }
+                continue
+            }
+            when (Random.nextInt(17)) {
                 in 0..3 -> walkTo(rnd(0, screenW - petW))
                 4, 5 -> climbTour()
                 10 -> zoomies()
                 11 -> screenBall()
                 12 -> cornerPeel(appear = false)
                 13 -> peekaboo()
+                14 -> napCorner()
+                15 -> bubbles()
                 6 -> say(randomLine(), Mood.HAPPY)
                 7 -> if (look.portalGun) portalJump() else say(randomLine(), Mood.HAPPY)
                 8 -> { mood = Mood.SLEEPY; delay(4000); mood = Mood.HAPPY }
@@ -544,6 +555,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         action {
             say(listOf("¡Me vuelvo a casa! 👋 Ábreme cuando quieras", "¡Qué buena visita! Hasta luego 🦎", "Me voy a nadar un rato 🫧 ¡Chao!").random(), Mood.HAPPY)
             delay(1800)
+            if (Random.nextInt(3) == 0) stickyNote(listOf("Volveré pronto 🦎", "¡Bebe agua! 💧", "Te quiero 💖", "¡Sonríe! 😊", "Gracias por jugar 🫧", "Eres genial ✨").random())
             tween(350, easeOut) { portal = it }
             tween(380) { appearScale = 1 - it }
             tween(250) { portal = 1 - it }
@@ -697,6 +709,69 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         walking = false
     }
 
+    /** Se va a una esquina y se echa una siesta. */
+    private fun napCorner() = action {
+        val right = Random.nextBoolean(); facingRight = right; walking = true
+        moveTo(if (right) screenW - petW else 0, groundY)
+        walking = false
+        say("Zzz… 😴", Mood.SLEEPY)
+        repeat(3) { delay(3200); mood = Mood.SLEEPY; if (Random.nextInt(2) == 0) say("Zzz… 💤", Mood.SLEEPY) }
+        say(listOf("¡Ah! ¿Me había dormido? 😳", "Mmm… qué siesta más rica 😌").random(), Mood.HAPPY)
+    }
+
+    /** Pompas de jabón que suben por la pantalla: tócalas para explotarlas (+1 🫧 cada una). */
+    private fun bubbles() = action(needsGround = false) {
+        say("¡Pompas! ¡Explótalas! 🫧", Mood.EXCITED)
+        val n = Random.nextInt(4, 8)
+        (0 until n).map { k -> launch { delay(k * 380L); oneBubble() } }.joinAll()
+    }
+
+    private suspend fun oneBubble() {
+        val size = dp(Random.nextInt(44, 64))
+        val p = params(size, size).apply { x = rnd(0, screenW - size); y = screenH - dp(80) }
+        var popped = false
+        val v = compose {
+            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { popped = true } }) {
+                Canvas(Modifier.fillMaxSize()) {
+                    drawCircle(Color(0x443FA9F5))
+                    drawCircle(Color.White.copy(alpha = 0.75f), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                    drawCircle(Color.White.copy(alpha = 0.85f), this.size.minDimension * 0.12f, Offset(this.size.width * 0.33f, this.size.height * 0.3f))
+                }
+            }
+        }
+        if (!addTemp(v, p)) return
+        try {
+            val dur = Random.nextLong(4500, 7000); val start = android.os.SystemClock.uptimeMillis()
+            val y0 = p.y; val x0 = p.x; val drift = rnd(dp(15), dp(45))
+            while (!popped) {
+                val t = (android.os.SystemClock.uptimeMillis() - start) / dur.toFloat()
+                if (t >= 1f) break
+                p.y = (y0 - (y0 + size) * t).toInt(); p.x = (x0 + drift * kotlin.math.sin(t * 9f)).toInt()
+                runCatching { wm.updateViewLayout(v, p) }
+                delay(16)
+            }
+            if (popped) {
+                val pr = prefs(this)
+                pr.edit().putInt("coins", pr.getInt("coins", 0) + 1).apply()
+                say(listOf("¡Plop! 🫧", "¡Pum! +1 🫧", "¡Otra! 😆").random(), Mood.EXCITED)
+            }
+        } finally { removeTemp(v) }
+    }
+
+    /** Nota adhesiva de despedida, unos segundos. */
+    private suspend fun stickyNote(text: String) {
+        val w = dp(150); val h = dp(110)
+        val p = params(w, h).apply { x = (petParams.x + petW / 2 - w / 2).coerceIn(0, maxOf(0, screenW - w)); y = (petParams.y - h).coerceAtLeast(dp(40)) }
+        val v = compose {
+            Box(Modifier.fillMaxSize().padding(8.dp).graphicsLayer { rotationZ = -4f }.background(Color(0xFFFFE97A), RoundedCornerShape(4.dp)).padding(10.dp),
+                contentAlignment = Alignment.Center) {
+                Text(text, fontSize = 15.sp, color = Color(0xFF4A3B00), textAlign = TextAlign.Center)
+            }
+        }
+        if (!addTemp(v, p)) return
+        try { say("Te dejo una nota 📝", Mood.HAPPY); delay(3500) } finally { removeTemp(v) }
+    }
+
     private fun tap() {
         mood = Mood.EXCITED
         say(listOf("¡Jijiji! 🤭", "¡Cosquillas!", "¡Hola! 👋", "¿Me has llamado? 😄").random(), Mood.EXCITED)
@@ -753,6 +828,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         walkTo(target) {
             say(listOf("¡Ñam ñam! 😋", "¡Riquísimo!", "¡Gracias! +XP ⭐").random(), Mood.EXCITED)
             prefs(this).edit()
+                .putInt("coins", prefs(this).getInt("coins", 0) + 1)
                 .putInt("xp", prefs(this).getInt("xp", 0) + 3)
                 .putInt("snacks", prefs(this).getInt("snacks", 0) + 1).apply()
         }
@@ -781,6 +857,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             .setContentTitle("${look.name} está paseando por tu pantalla 🐾")
             .setContentText("Toca galletas para darle de comer. Doble toque: voltereta. Mantén pulsado a ${look.name} para guardarlo.")
             .setContentIntent(open).setOngoing(true)
+            .addAction(0, "Ven aquí", PendingIntent.getService(this, 3, Intent(this, OverlayService::class.java).setAction(ACTION_COME), PendingIntent.FLAG_IMMUTABLE))
             .addAction(0, "Guardar a ${look.name}", stop)
             .build()
     }
@@ -788,6 +865,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     companion object {
         const val ACTION_STOP = "com.nubo.pet.STOP_OVERLAY"
         const val ACTION_VISIT = "com.nubo.pet.VISIT"
+        const val ACTION_COME = "com.nubo.pet.COME"
         fun prefs(c: Context) = c.getSharedPreferences("overlay", Context.MODE_PRIVATE)
     }
 }

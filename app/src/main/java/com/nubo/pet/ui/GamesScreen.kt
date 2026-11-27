@@ -59,7 +59,7 @@ import com.nubo.pet.PetViewModel
 @Composable
 fun GamesScreen(vm: PetViewModel, goChat: () -> Unit) {
     var section by rememberSaveable { mutableIntStateOf(0) }
-    val sections = listOf("🍽️ Comer", "🛁 Cuidar", "🎮 Jugar")
+    val sections = listOf("🍽️ Comer", "🛁 Cuidar", "🎮 Jugar", "🛒 Tienda")
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -77,7 +77,9 @@ fun GamesScreen(vm: PetViewModel, goChat: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Stat("⚡ Energía", vm.energy / 100f, Color(0xFFFFB020), Modifier.weight(1f))
                 Stat("💖 Felicidad", vm.happiness / 100f, Color(0xFFFF5C93), Modifier.weight(1f))
+                Stat("🫶 Cariño", vm.affection, Color(0xFF8E7CFF), Modifier.weight(1f))
             }
+            Text("🫧 ${vm.coins} burbujas · se ganan jugando, hablando y cuidándolo", style = MaterialTheme.typography.bodySmall)
 
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 sections.forEachIndexed { i, label ->
@@ -88,10 +90,11 @@ fun GamesScreen(vm: PetViewModel, goChat: () -> Unit) {
             when (section) {
                 0 -> {
                     Text("¿Qué le das de comer?", fontWeight = FontWeight.Bold)
+                    if (vm.favFoodKnown == null) Text("🤫 Tiene una comida favorita secreta (y otra que odia). ¿La descubres?", style = MaterialTheme.typography.bodySmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Foods.all.forEach { f ->
                             val ok = vm.level >= f.level
-                            Tile(f.emoji, if (ok) f.name else "🔒 Nv ${f.level}",
+                            Tile(f.emoji, if (!ok) "🔒 Nv ${f.level}" else if (vm.favFoodKnown == f) "❤️ ${f.name}" else f.name,
                                 if (ok) "+${f.energy.toInt()}⚡ ${if (f.joy >= 0) "+" else ""}${f.joy.toInt()}💖" else "", ok) { vm.feedWith(f) }
                         }
                     }
@@ -107,6 +110,12 @@ fun GamesScreen(vm: PetViewModel, goChat: () -> Unit) {
                         Tile("🤸", "Saltar", "", true) { vm.jump() }
                     }
                 }
+                3 -> {
+                    Text("Tienda de ${vm.look.name} · tienes ${vm.coins} 🫧", fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        vm.shop.forEach { item -> Tile(item.emoji, item.name, "${item.price} 🫧 · ${item.desc}", vm.coins >= item.price) { vm.buy(item) } }
+                    }
+                }
                 else -> {
                     Text("Partidas: ${vm.gamesPlayed} · Victorias: ${vm.gamesWon} 🏆", style = MaterialTheme.typography.bodySmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -119,6 +128,14 @@ fun GamesScreen(vm: PetViewModel, goChat: () -> Unit) {
                             Triple("🎲", "Tirar dado", "tira un dado"),
                             Triple("📖", "Cuento", "cuéntame un cuento"),
                             Triple("😂", "Chiste", "cuéntame un chiste"),
+                            Triple("🪢", "Ahorcado", "ahorcado"),
+                            Triple("❌", "Tres en raya", "tres en raya"),
+                            Triple("🖖", "Lagarto Spock", "piedra papel tijera lagarto spock"),
+                            Triple("🤔", "Verdad o mito", "verdad o mito"),
+                            Triple("🐾", "Adivina el animal", "adivina el animal"),
+                            Triple("🧮", "Cálculo mental", "cálculo mental"),
+                            Triple("🔤", "Anagrama", "anagrama"),
+                            Triple("🔗", "Encadenadas", "palabras encadenadas"),
                         ).forEach { (e, n, cmd) -> Tile(e, n, "", true) { vm.quick(cmd); goChat() } }
                     }
                     Text("Los juegos se juegan hablando en el chat: te llevo allí 🐾", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)

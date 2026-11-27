@@ -121,6 +121,10 @@ fun StyleScreen(vm: PetViewModel) {
                     }
                     Switch(checked = vm.wander, onCheckedChange = { vm.changeWander(it) })
                 }
+                Text("Tamaño de letra del chat", fontWeight = FontWeight.Bold)
+                Segmented(listOf("A pequeña", "A normal", "A grande"), vm.chatFont) { vm.changeChatFont(it) }
+                ToggleRow("🐢 Animaciones reducidas", "Menos movimiento, por si te marea: no corretea ni da volteretas", vm.reduceMotion) { vm.changeReduceMotion(it) }
+                ToggleRow("🌈 Modo sin presión", "Nunca se pone triste ni hambriento aunque no le hagas caso", vm.noPressure) { vm.changeNoPressure(it) }
             }
         }
 
@@ -135,6 +139,16 @@ fun StyleScreen(vm: PetViewModel) {
         SettingCard("🐾 Paseo por tu pantalla (siempre)", vm.overlayOn, { vm.setOverlay(it) },
             "${look.name} sale de la app y pasea por encima de lo que estés usando. Arrástralo, suéltalo para que caiga, tócalo… " +
                 "y caza las galletas que aparecen para darle de comer. Mantenlo pulsado para que vuelva a casa.")
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("🔎 ${look.name} fuera de la app", fontWeight = FontWeight.Bold)
+                Text("Tamaño: ${vm.petScale} %", style = MaterialTheme.typography.labelLarge)
+                androidx.compose.material3.Slider(value = vm.petScale.toFloat(), onValueChange = { vm.changePetScale(it.toInt()) }, valueRange = 70f..130f, steps = 5)
+                Text("Opacidad: ${vm.petAlpha} %", style = MaterialTheme.typography.labelLarge)
+                androidx.compose.material3.Slider(value = vm.petAlpha.toFloat(), onValueChange = { vm.changePetAlpha(it.toInt()) }, valueRange = 40f..100f, steps = 5)
+                Text("Se aplica la próxima vez que salga a tu pantalla.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+            }
+        }
         VoiceCard(vm)
 
         // ---- ayuda de Claude
@@ -192,6 +206,12 @@ fun StyleScreen(vm: PetViewModel) {
                         .putExtra(android.content.Intent.EXTRA_TEXT, vm.chatAsText())
                     runCatching { shareCtx.startActivity(android.content.Intent.createChooser(send, "Compartir el chat")) }
                 }) { Text("💬 Compartir el chat como texto") }
+                OutlinedButton(onClick = {
+                    vm.internalNavigation()
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(android.content.Intent.EXTRA_SUBJECT, "Informe de Nubo").putExtra(android.content.Intent.EXTRA_TEXT, vm.diagnostics())
+                    runCatching { shareCtx.startActivity(android.content.Intent.createChooser(send, "Enviar informe")) }
+                }) { Text("📨 Enviar informe de fallos") }
                 TextButton(onClick = { confirmWipe = true }) { Text("Borrar memoria y empezar de cero", color = MaterialTheme.colorScheme.error) }
             }
         }
@@ -236,6 +256,12 @@ private fun VoiceCard(vm: PetViewModel) {
                     FilterChip(selected = vm.voicePreset == i, onClick = { vm.changeVoice(preset = i); vm.testVoice() }, label = { Text(p.first) })
                 }
             }
+            Text("Velocidad: ${vm.voiceRate} %", style = MaterialTheme.typography.labelLarge)
+            androidx.compose.material3.Slider(value = vm.voiceRate.toFloat(), onValueChange = { vm.changeVoiceTune(rate = it.toInt()) },
+                onValueChangeFinished = { vm.testVoice() }, valueRange = 50f..200f, steps = 14)
+            Text("Tono: ${vm.voicePitch} %", style = MaterialTheme.typography.labelLarge)
+            androidx.compose.material3.Slider(value = vm.voicePitch.toFloat(), onValueChange = { vm.changeVoiceTune(pitch = it.toInt()) },
+                onValueChangeFinished = { vm.testVoice() }, valueRange = 50f..200f, steps = 14)
             Text("Voz del móvil", style = MaterialTheme.typography.labelLarge)
             OutlinedButton(onClick = { voices = vm.voices(); showList = !showList }, modifier = Modifier.fillMaxWidth()) {
                 Text(voices.firstOrNull { it.first == vm.voiceName }?.second ?: if (vm.voiceName.isBlank()) "Predeterminada ▾" else "Voz elegida ▾")
@@ -336,6 +362,7 @@ private fun AutonomyCard(vm: PetViewModel) {
                 }
                 Switch(checked = vm.autoNotes, onCheckedChange = { vm.changeAutoNotes(it) })
             }
+            ToggleRow("🏖️ Modo vacaciones", "Solo te avisa de cumpleaños: nada de rutinas, rachas ni visitas", vm.vacation) { vm.changeVacation(it) }
             Text("Nunca te molesta mientras duermes ni con «No molestar». Al reiniciar el móvil se reactiva solo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
         }
     }
@@ -486,3 +513,15 @@ private fun SettingCard(title: String, on: Boolean, onChange: (Boolean) -> Unit,
 
 @Composable
 private fun Section(t: String) = Text(t, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+
+
+@Composable
+private fun ToggleRow(title: String, desc: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Bold)
+            Text(desc, style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}

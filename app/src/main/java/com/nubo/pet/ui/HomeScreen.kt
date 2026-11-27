@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nubo.pet.PetViewModel
 import com.nubo.pet.xpForLevel
 import kotlinx.coroutines.delay
@@ -115,7 +116,7 @@ fun HomeScreen(vm: PetViewModel) {
             ) {
                 items(count = vm.messages.size) { i ->
                     val m = vm.messages[vm.messages.size - 1 - i]
-                    Box(Modifier.animateItem()) { Bubble(m.text, m.fromPet, vm.look.color) }
+                    Box(Modifier.animateItem()) { Bubble(m.text, m.fromPet, vm.look.color, vm.chatFont) }
                 }
             }
             // 💬 ideas para hablar: unas se envían, otras se escriben en la caja para que las completes
@@ -240,9 +241,9 @@ private fun WanderingNubo(vm: PetViewModel, modifier: Modifier) {
         walking = false; toy = 0; playMood = null
     }
 
-    LaunchedEffect(vm.wander) {
+    LaunchedEffect(vm.wander, vm.reduceMotion) {
         delay(1800)
-        if (!vm.wander) { walking = false; x.animateTo(0f, tween(600)); return@LaunchedEffect }
+        if (!vm.wander || vm.reduceMotion) { walking = false; x.animateTo(0f, tween(600)); return@LaunchedEffect }
         while (true) {
             delay(Random.nextLong(2500, 6500))
             if (vm.thinking || vm.sleeping || vm.nightSleep || vm.typing) continue
@@ -269,7 +270,7 @@ private fun WanderingNubo(vm: PetViewModel, modifier: Modifier) {
         if (!vm.look.portalGun) return@LaunchedEffect
         while (true) {
             delay(Random.nextLong(35_000, 80_000))
-            if (vm.thinking || vm.sleeping || vm.nightSleep || vm.typing || toy != 0 || walking) continue
+            if (vm.thinking || vm.sleeping || vm.nightSleep || vm.typing || toy != 0 || walking || vm.reduceMotion) continue
             gadget = true; delay(700)
             launch { while (gadget || portal.value > 0f) { spin += 9f; delay(16) } }
             portal.animateTo(1f, tween(350)); sink.animateTo(0f, tween(380)); portal.animateTo(0f, tween(250))
@@ -361,13 +362,16 @@ private fun Meter(icon: String, v: Float, c: Color, modifier: Modifier) {
 }
 
 @Composable
-private fun Bubble(text: String, fromPet: Boolean, color: Long) {
+private fun Bubble(text: String, fromPet: Boolean, color: Long, font: Int = 1) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (fromPet) Arrangement.Start else Arrangement.End) {
         Surface(
             shape = RoundedCornerShape(18.dp, 18.dp, if (fromPet) 18.dp else 4.dp, if (fromPet) 4.dp else 18.dp),
             color = if (fromPet) Color(color).copy(alpha = 0.25f) else MaterialTheme.colorScheme.primary,
             contentColor = if (fromPet) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.widthIn(max = 300.dp),
-        ) { Text(text, Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) }
+        ) {
+            val size = when (font) { 0 -> 13.sp; 2 -> 19.sp; else -> 16.sp }
+            Text(text, Modifier.padding(horizontal = 14.dp, vertical = 9.dp), fontSize = size, lineHeight = size * 1.3f)
+        }
     }
 }

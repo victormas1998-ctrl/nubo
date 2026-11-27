@@ -126,7 +126,7 @@ class Voice(ctx: Context, private var preset: Int = 0, private var voiceName: St
 
     private fun apply() = runCatching {
         val p = VoicePresets.all.getOrElse(preset) { VoicePresets.all[0] }
-        tts.setPitch(p.second); tts.setSpeechRate(p.third)
+        tts.setPitch(p.second * pitchMul); tts.setSpeechRate(p.third * rateMul)
         if (voiceName.isNotBlank()) tts.voices?.firstOrNull { it.name == voiceName }?.let { tts.voice = it }
     }
 
@@ -137,4 +137,11 @@ class Voice(ctx: Context, private var preset: Int = 0, private var voiceName: St
     }
     fun stop() = tts.stop()
     fun shutdown() = tts.shutdown()
+    fun reapply() { if (ready) apply() }
+
+    companion object {
+        /** Ajuste fino del usuario sobre el estilo elegido (1 = sin cambios). */
+        @Volatile var rateMul = 1f
+        @Volatile var pitchMul = 1f
+    }
 }

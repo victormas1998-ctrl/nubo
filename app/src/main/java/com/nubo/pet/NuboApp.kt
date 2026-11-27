@@ -15,6 +15,7 @@ class NuboApp : Application() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             runCatching {
+                File(filesDir, "ultimo_fallo.txt").writeText(e.stackTraceToString().take(6000))
                 crashFile.writeText("Nubo ${BuildConfigLite.version(this)} · Android ${Build.VERSION.RELEASE} · ${Build.MODEL} · hilo ${t.name}\n\n" +
                     e.stackTraceToString().take(6000))
             }

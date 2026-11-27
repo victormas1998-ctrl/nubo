@@ -68,6 +68,7 @@ class NuboJob : JobService() {
                 p.edit().putString(key, period).apply(); return true
             }
             val who = mem.userName?.let { ", $it" } ?: ""
+            val vacation = p.getBoolean("vacation", false)   // modo vacaciones: solo cumpleaños
 
             if (notes && !dnd) {
                 // 🎂 cumpleaños
@@ -78,10 +79,37 @@ class NuboJob : JobService() {
                     if (!inBed && minute >= 9 * 60 && once("date-$k", "${today.year}"))
                         Tools.notify(ctx, "🎂 ¡Hoy es el $k!", "$name te lo recuerda: ¿le escribes o le llamas? 💌")
                 }
-                // ☀️ buenos días (hasta 90 min después de tu hora de levantarte)
-                if (mem.sleepOn && minute in mem.wakeMin until mem.wakeMin + 90 && once("morning", today.toString()))
-                    Tools.notify(ctx, "☀️ ¡Buenos días$who!", listOf("$name se ha despertado con ganas de aprender algo nuevo 🤓",
-                        "$name ha soñado con gusanitos 🪱 ¿Y tú?", "¡Hoy va a ser un gran día! $name te espera 🦎").random())
+                if (!vacation) {
+                // ☀️ rutina de mañana (hasta 90 min después de tu hora de levantarte): saludo + resumen del día
+                if (mem.sleepOn && minute in mem.wakeMin until mem.wakeMin + 90 && once("morning", today.toString())) {
+                    val plan = buildList {
+                        if (mem.todos.isNotEmpty()) add("📋 ${mem.todos.size} tarea${if (mem.todos.size == 1) "" else "s"} pendiente${if (mem.todos.size == 1) "" else "s"}")
+                        if (mem.shopping.isNotEmpty()) add("🛒 ${mem.shopping.size} cosas en la compra")
+                        mem.dates.filter { it.value.first == today.monthValue && it.value.second == today.dayOfMonth }.keys.forEach { add("🎂 hoy es el $it") }
+                        mem.habits.keys.firstOrNull()?.let { add("🌱 no olvides: $it") }
+                    }
+                    val hello = listOf("$name se ha despertado con ganas de aprender algo nuevo 🤓", "$name ha soñado con gusanitos 🪱 ¿Y tú?", "¡Hoy va a ser un gran día! $name te espera 🦎").random()
+                    Tools.notify(ctx, "☀️ ¡Buenos días$who!", if (plan.isEmpty()) hello else hello + "\nHoy: " + plan.joinToString(" · "))
+                }
+                // 🌙 rutina de noche: media hora antes de dormir
+                val beforeBed = (mem.bedMin - 30 + 1440) % 1440
+                if (mem.sleepOn && minute in beforeBed until beforeBed + 30 && once("night", today.toString()))
+                    Tools.notify(ctx, "🌙 Casi es hora de dormir", "¿Qué tal ha ido el día? Cuéntaselo a $name: «hoy me siento…» o «hoy agradezco…» 💛")
+                // 📋 tareas pendientes a media tarde
+                if (!quiet && mem.todos.isNotEmpty() && minute in 17 * 60 until 19 * 60 && once("todos", today.toString()))
+                    Tools.notify(ctx, "📋 Te quedan ${mem.todos.size} tarea${if (mem.todos.size == 1) "" else "s"}", "La primera: «${mem.todos.first()}». ¡Tú puedes! 💪")
+                // 🔋 batería baja
+                val bat = ctx.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                val level = bat?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                val charging = (bat?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+                if (!quiet && level in 1..15 && !charging && once("battery", today.toString()))
+                    Tools.notify(ctx, "🔋 ¡Batería al $level %!", "$name se está quedando sin fuerzas… ¿enchufamos el móvil? 🔌")
+                // 📊 resumen semanal: domingos por la tarde
+                if (!quiet && today.dayOfWeek == java.time.DayOfWeek.SUNDAY && minute in 19 * 60 until 21 * 60 && once("weekly", today.toString()))
+                    Tools.notify(ctx, "📊 Tu semana con $name", "Racha de ${mem.streak} días 🔥 · ${mem.count("todoDone")} tareas hechas en total. Pregúntale «resumen de mi semana» 🦎")
+                // 🥱 se aburre (más de 8 h sin verte, una vez al día)
+                if (!quiet && now - mem.lastSeen in 8 * 3_600_000L..24 * 3_600_000L && minute in 12 * 60 until 20 * 60 && once("bored", today.toString()))
+                    Tools.notify(ctx, "🥱 $name se aburre…", listOf("¿Jugamos al ahorcado?", "Tengo un trabalenguas nuevo para ti 😝", "¿Me cuentas algo?").random())
                 // 🥺 te echa de menos
                 if (!quiet && now - mem.lastSeen > 24 * 3_600_000L && once("miss", today.toString()))
                     Tools.notify(ctx, "🥺 $name te echa de menos", "Hace un día que no hablamos… ¿Me cuentas algo?")
@@ -93,10 +121,11 @@ class NuboJob : JobService() {
                     if (!quiet && minute in 17 * 60..21 * 60 && once("follow-${f.first}", today.toString()))
                         Tools.notify(ctx, "🤞 $name se acuerda de ti", "¿Qué tal fue tu ${f.first}? ¡Cuéntamelo!")
                 }
+                } // fin de «no vacaciones»
             }
 
             // 🦎 visita por sorpresa a tu pantalla
-            if (!quiet && p.getBoolean("visits", true) && Settings.canDrawOverlays(ctx)) {
+            if (!quiet && !vacation && p.getBoolean("visits", true) && Settings.canDrawOverlays(ctx)) {
                 val active = p.getString("activeHours", "").orEmpty().split(",").mapNotNull { it.toIntOrNull() }.toSet()
                 val goodHour = if (active.size >= 3) t.hour in active else t.hour in 10..21
                 val lastVisit = p.getLong("lastVisit", 0)

@@ -71,6 +71,17 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     var theme by mutableIntStateOf(mem.theme); private set
     var wander by mutableStateOf(mem.wander); private set
     var voicePreset by mutableIntStateOf(mem.voicePreset); private set
+    // ---- tanda 3: monedas y ajustes (guardados en los contadores de la memoria)
+    var coins by mutableIntStateOf(mem.count("coins")); private set
+    var chatFont by mutableIntStateOf(mem.counters["chatFont"] ?: 1); private set
+    var reduceMotion by mutableStateOf(mem.count("reduceMotion") == 1); private set
+    var noPressure by mutableStateOf(mem.count("noPressure") == 1); private set
+    var voiceRate by mutableIntStateOf(mem.counters["voiceRate"] ?: 100); private set
+    var voicePitch by mutableIntStateOf(mem.counters["voicePitch"] ?: 100); private set
+    @Suppress("unused") private val tuneInit = run { Voice.rateMul = voiceRate / 100f; Voice.pitchMul = voicePitch / 100f }
+    var petScale by mutableIntStateOf(mem.counters["petScale"] ?: 100); private set
+    var petAlpha by mutableIntStateOf(mem.counters["petAlpha"] ?: 100); private set
+    var vacation by mutableStateOf(NuboJob.prefs(app).getBoolean("vacation", false)); private set
     // ---- horario de sueño
     var bedMin by mutableIntStateOf(mem.bedMin); private set
     var wakeMin by mutableIntStateOf(mem.wakeMin); private set
@@ -221,6 +232,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         if (n <= 0) return
         val before = level
         xp += n; mem.xp = xp
+        addCoins((n + 1) / 2)
         if (level > before) {
             val all = Unlocks.accessories + Unlocks.eyes + Unlocks.ears + Unlocks.patterns + Unlocks.scenes
             val unlocked = all.filter { it.second == level }.map { it.first }
@@ -321,13 +333,30 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         gainXp(2); checkAchievements()
     }
 
+    /** Comida favorita secreta y comida que no le gusta (se eligen al azar la primera vez). */
+    private fun foodPrefs(): Pair<Int, Int> {
+        if (mem.count("favFood") == 0) {
+            val idx = Foods.all.indices.drop(1).shuffled()        // el gusanito ya es su favorito «oficial»
+            mem.counters["favFood"] = idx[0] + 1; mem.counters["badFood"] = idx[1] + 1
+        }
+        return mem.count("favFood") - 1 to mem.count("badFood") - 1
+    }
+    val favFoodKnown get() = if (mem.count("favFound") == 1) Foods.all.getOrNull(mem.count("favFood") - 1) else null
+
     fun feedWith(f: Food) {
         if (level < f.level) return
         if (energy > 95) { say("Estoy llenísimo… 🫃 no me cabe ni una miga", Mood.SLEEPY); return }
-        energy = (energy + f.energy).coerceIn(0f, 100f); happiness = (happiness + f.joy).coerceIn(0f, 100f)
+        val (fav, bad) = foodPrefs(); val i = Foods.all.indexOf(f)
+        val joy = f.joy + when (i) { fav -> 10f; bad -> -8f; else -> 0f }
+        energy = (energy + f.energy).coerceIn(0f, 100f); happiness = (happiness + joy).coerceIn(0f, 100f)
         mem.energy = energy; mem.happiness = happiness
         mem.inc("feeds"); fx.tryEmit(Fx.FOOD)
-        say(f.reaction, if (f.joy < 0) Mood.SAD else Mood.EXCITED)
+        when {
+            i == fav && mem.count("favFound") == 0 -> { mem.counters["favFound"] = 1; say("¡¡${f.emoji}!! ¡Has descubierto mi comida favorita secreta! 😍 (+10 💖)", Mood.LOVE); fx.tryEmit(Fx.HEARTS); addCoins(10) }
+            i == fav -> say("¡${f.name}! Mi favorito secreto 😍", Mood.LOVE)
+            i == bad -> say("Puaj… ${f.emoji} no me gusta nada 😖 (pero gracias por intentarlo)", Mood.SAD)
+            else -> say(f.reaction, if (f.joy < 0) Mood.SAD else Mood.EXCITED)
+        }
         gainXp(2); checkAchievements(); save()
     }
 
@@ -400,6 +429,54 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
 
     fun changeChatty(v: Int) { chatty = v; mem.chatty = v; save() }
     fun changeTheme(v: Int) { theme = v; mem.theme = v; save() }
+
+    // ---------------- tanda 3: monedas, tienda y ajustes ----------------
+    fun addCoins(n: Int) { if (n == 0) return; coins = (coins + n).coerceAtLeast(0); mem.counters["coins"] = coins }
+
+    /** Cariño hacia ti (0..1), según lo que le cuidas, le hablas y le enseñas. */
+    val affection: Float get() = ((mem.count("pets") + mem.count("feeds") * 2 + mem.count("taught") * 3 + mem.count("games") * 2 + mem.streak * 10) / 600f).coerceIn(0f, 1f)
+
+    data class ShopItem(val id: String, val emoji: String, val name: String, val price: Int, val desc: String)
+    val shop = listOf(
+        ShopItem("party", "🎉", "Fiesta sorpresa", 15, "+20 💖 y confeti"),
+        ShopItem("spa", "🫧", "Baño de espuma", 20, "+30 💖"),
+        ShopItem("feast", "🍱", "Banquete", 25, "+40 ⚡"),
+        ShopItem("color", "🎨", "Color sorpresa", 40, "Le pinta de un color al azar"),
+        ShopItem("potion", "⭐", "Poción de sabiduría", 60, "+15 XP"),
+    )
+    fun buy(item: ShopItem) {
+        if (coins < item.price) { say("Me faltan ${item.price - coins} burbujas 🫧 ¡Juega y habla conmigo para ganar más!", Mood.SAD); return }
+        addCoins(-item.price); mem.inc("bought")
+        when (item.id) {
+            "party" -> { happiness = (happiness + 20f).coerceAtMost(100f); fx.tryEmit(Fx.CONFETTI); say("¡¡FIESTAAA!! 🎉🥳 ¡Gracias!", Mood.EXCITED) }
+            "spa" -> { happiness = (happiness + 30f).coerceAtMost(100f); fx.tryEmit(Fx.BUBBLES); say("Mmm… espuma de lujo 🫧🛁 Soy un ajolote de spa", Mood.LOVE) }
+            "feast" -> { energy = (energy + 40f).coerceAtMost(100f); fx.tryEmit(Fx.FOOD); say("¡Un banquete! 🍱 Me como hasta el plato… ¡es broma!", Mood.EXCITED) }
+            "color" -> { val c = Unlocks.colors.filter { it != look.color }.random(); updateLook(look.copy(color = c)); fx.tryEmit(Fx.STARS); say("🎨 ¡Tachán! ¿Qué tal mi nuevo color?", Mood.EXCITED) }
+            "potion" -> { fx.tryEmit(Fx.STARS); say("⭐ Glu, glu… ¡me siento más listo!", Mood.EXCITED); gainXp(15) }
+        }
+        mem.energy = energy; mem.happiness = happiness; save()
+    }
+
+    private fun setCounter(k: String, v: Int) { mem.counters[k] = v; save(); syncOverlay() }
+    fun changeChatFont(v: Int) { chatFont = v; setCounter("chatFont", v) }
+    fun changeReduceMotion(v: Boolean) { reduceMotion = v; setCounter("reduceMotion", if (v) 1 else 0) }
+    fun changeNoPressure(v: Boolean) { noPressure = v; setCounter("noPressure", if (v) 1 else 0) }
+    fun changeVoiceTune(rate: Int = voiceRate, pitch: Int = voicePitch) {
+        voiceRate = rate; voicePitch = pitch; mem.counters["voiceRate"] = rate; mem.counters["voicePitch"] = pitch
+        Voice.rateMul = rate / 100f; Voice.pitchMul = pitch / 100f; voice?.reapply(); save()
+    }
+    fun changePetScale(v: Int) { petScale = v; setCounter("petScale", v) }
+    fun changePetAlpha(v: Int) { petAlpha = v; setCounter("petAlpha", v) }
+    fun changeVacation(v: Boolean) { vacation = v; NuboJob.prefs(getApplication()).edit().putBoolean("vacation", v).apply() }
+
+    /** Informe para enviar si algo falla: versión, móvil, permisos y el último error guardado. */
+    fun diagnostics(): String {
+        val ctx = getApplication<Application>()
+        val crash = runCatching { java.io.File(ctx.filesDir, "ultimo_fallo.txt").takeIf { it.exists() }?.readText()?.take(3000) }.getOrNull()
+        return "Informe de ${look.name} · Nubo ${BuildConfigLite.version(ctx)} · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MODEL}\n" +
+            "Superposición: ${Settings.canDrawOverlays(ctx)} · Acceso a notificaciones: ${MediaWatcher.hasAccess(ctx)} · Uso de apps: ${Explorer.hasUsageAccess(ctx)}\n" +
+            "Nivel $level · XP $xp · cerebro local: $llmReady\n\n" + (crash?.let { "Último fallo:\n$it" } ?: "Sin fallos guardados ✅")
+    }
     fun changeWander(v: Boolean) { wander = v; mem.wander = v; save() }
 
     /** Al minimizar la app: Nubo sale a pasear por la pantalla (si está activado y hay permiso). */
@@ -607,6 +684,8 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
             if (sn > 0) messages += ChatMsg(true, "¡Me he comido $sn ${if (sn == 1) "galleta" else "galletas"} paseando por tu pantalla! 🍪😋")
             gainXp(gx); checkAchievements()
         }
+        p.getInt("coins", 0).takeIf { it > 0 }?.let { c -> p.edit().putInt("coins", 0).apply(); addCoins(c) }
+        p.edit().putFloat("scale", petScale / 100f).putFloat("alpha", petAlpha / 100f).putBoolean("reduceMotion", reduceMotion).apply()
         if (p.getBoolean("stopped", true)) overlayOn = false
         // lo que habéis visto juntos en la pantalla → temas de conversación
         runCatching {
@@ -693,7 +772,17 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
             n++
             updateSleep(announce = foreground)
             if (nightSleep) energy = (energy + 0.6f).coerceAtMost(100f)
-            else { energy = (energy - 0.4f).coerceAtLeast(0f); happiness = (happiness - 0.25f).coerceAtLeast(0f) }
+            else {
+                val floor = if (noPressure) 60f else 0f   // modo sin presión: nunca se pone triste ni hambriento
+                energy = maxOf(floor, energy - 0.4f).coerceAtMost(100f); happiness = maxOf(floor, happiness - 0.25f).coerceAtMost(100f)
+            }
+            // caminar tú le da energía a él
+            val st = steps()
+            if (st > 0) {
+                val seen = mem.count("stepsSeen")
+                if (st > seen && seen > 0) energy = (energy + (st - seen) / 200f).coerceAtMost(100f)
+                mem.counters["stepsSeen"] = st
+            } else if (st == 0) mem.counters["stepsSeen"] = 0
             mem.energy = energy; mem.happiness = happiness
             if (!foreground) continue
             val idle = System.currentTimeMillis() - lastInteraction
