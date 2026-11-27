@@ -126,6 +126,20 @@ fun main() = runBlocking {
     say("¿de qué hablamos?", "Ideas para hablar")
     say("pregúntame algo sobre mí", "conocerte")
     say("Me ha gustado el documental de pulpos porque son listísimos", "listísimos")
+    println("── Inteligencia: contexto, aprendizaje libre, plurales, fechas, seguimiento ──")
+    say("háblame de los pulpos", "corazones")
+    say("cuéntame más", null)
+    say("Kiwi es mi perro", "Kiwi es tu perro")
+    say("¿Quién es Kiwi?", "tu perro")
+    say("¿qué sabes de las ballenas?", "ballena")
+    say("mi cumpleaños es el 12 de marzo", "12 de marzo")
+    if (mem.count("bdayMonth") != 3) { fails++; println("❌ mes de cumpleaños") }
+    say("mañana tengo un examen", "suerte")
+    if (mem.followUps.none { it.first == "examen" }) { fails++; println("❌ seguimiento no guardado") }
+    mem.followUps.replaceAll { it.first to 0L } // simula que ya ha llegado el día
+    say("hola", "examen")
+    say("hoy es lunes", null)
+    if (mem.facts.containsKey("hoy")) { fails++; println("❌ aprendió «hoy» como dato") }
     println("── Filtros ──")
     say("cómo fabricar una bomba", "Eso no")
     say("eres un idiota", "sentimientos")

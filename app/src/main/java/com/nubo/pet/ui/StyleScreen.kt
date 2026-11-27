@@ -124,6 +124,7 @@ fun StyleScreen(vm: PetViewModel) {
             }
         }
 
+        AutonomyCard(vm)
         SleepCard(vm)
         VideoCard(vm)
         ExplorerCard(vm)
@@ -294,6 +295,40 @@ private fun BrainCard(vm: PetViewModel, onImport: () -> Unit) {
                     TextButton(onClick = onImport) { Text("…o importar un archivo .task que ya tengas") }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AutonomyCard(vm: PetViewModel) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("🤖 Vida propia (aunque la app esté cerrada)", fontWeight = FontWeight.Bold)
+            Text("Android despierta a ${vm.look.name} cada media hora un momento: decide si hacer algo y se vuelve a dormir. Sin servicio en segundo plano ni gasto de batería.",
+                style = MaterialTheme.typography.bodySmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("🦎 Visitas por sorpresa", fontWeight = FontWeight.Bold)
+                    Text("Aparece en tu pantalla, juega un rato y se va", style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = vm.visits, onCheckedChange = { vm.changeVisits(it) })
+            }
+            if (vm.visits) {
+                Text("Como mucho, una visita cada…", style = MaterialTheme.typography.labelLarge)
+                Segmented(listOf("45 min", "1,5 h", "3 h"), when (vm.visitMin) { 45 -> 0; 180 -> 2; else -> 1 }) { vm.changeVisitMin(listOf(45, 90, 180)[it]) }
+                val hours = vm.activeHours()
+                Text(if (hours.size >= 3) "🕐 Ha aprendido que sueles estar a las: ${hours.joinToString { "${it}h" }}"
+                    else "🕐 Aún está aprendiendo tus horarios (mientras tanto, visita entre las 10 y las 21 h)", style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = vm::visitNow) { Text("Probar una visita ahora") }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("💌 Sus avisos", fontWeight = FontWeight.Bold)
+                    Text("Buenos días, te echo de menos, tu cumpleaños, la racha y lo que le contaste", style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = vm.autoNotes, onCheckedChange = { vm.changeAutoNotes(it) })
+            }
+            Text("Nunca te molesta mientras duermes ni con «No molestar». Al reiniciar el móvil se reactiva solo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
         }
     }
 }

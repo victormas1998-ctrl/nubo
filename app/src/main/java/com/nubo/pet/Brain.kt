@@ -33,6 +33,8 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
     /** Si está configurado (clave de API + internet), Nubo puede pedirle ayuda a Claude: (pregunta, contexto) -> respuesta. */
     var askClaude: (suspend (String, String) -> String?)? = null
     private var pending: String? = null          // clave que espera respuesta del usuario
+    private var lastTopic: String? = null         // de qué hablamos lo último (para «¿y eso?», «cuéntame más»)
+    private var lastCat: String? = null
     private var pendingTopic: String? = null      // texto original de esa pregunta
     private val rnd = Random(System.nanoTime())
     private fun pick(vararg o: String) = o[rnd.nextInt(o.size)]
@@ -151,6 +153,46 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
             return viaClaude(q, ctx) ?: Reply("No puedo hablar con Claude ahora 📵 Necesito internet y una clave de API (en «Estilo» → «Ayuda de Claude»).", Mood.SAD, 0)
         }
 
+        // --- contexto: «¿y eso qué es?», «cuéntame más», «¿por qué?» se refieren a lo último que hablamos
+        if (Regex("^(y eso|eso que es|que es eso|y eso que es|cuentame mas|dime mas|y que mas|explicamelo|explicame eso|mas sobre eso|sigue|continua|y por que|por que)$").matches(t)) {
+            val topic = lastTopic
+            if (topic != null) {
+                val cat = lastCat
+                val more = knowledge.filter { cat != null && it.cat == cat && it.keys.first() != topic }.shuffled(rnd).firstOrNull()
+                askLlm("Cuéntame algo más sobre $topic", ctx)?.let { return it }
+                viaClaude("Cuéntame un dato más sobre $topic", ctx)?.let { return it }
+                if (more != null) { lastTopic = more.keys.first(); return Reply("Sobre «$topic» no sé mucho más… ¡pero de lo mismo te cuento esto! " + more.answer, Mood.CURIOUS, 2, fx = Fx.STARS) }
+                pending = norm(topic); pendingTopic = topic
+                return Reply("¡Es todo lo que sé de «$topic»! 🤓 ¿Me cuentas tú algo más? Lo guardo.", Mood.CURIOUS, 1)
+            }
+        }
+        // --- cumpleaños con fecha: te felicitará ese día
+        Regex("(?:mi cumple(?:anos)? es|naci|cumplo anos) (?:el )?(\\d{1,2}) de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)").find(digits(t).let { allDigits(it) })?.let { m ->
+            val months = listOf("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
+            val month = (months.indexOf(m.groupValues[2]).takeIf { it >= 0 } ?: 8) + 1
+            val day = m.groupValues[1].toInt().coerceIn(1, 31)
+            mem.counters["bdayDay"] = day; mem.counters["bdayMonth"] = month
+            mem.facts["tu cumpleanos"] = Fact("tu cumpleaños", "es el $day de ${m.groupValues[2]}")
+            mem.inc("taught")
+            return Reply("🎂 ¡Apuntado: el $day de ${m.groupValues[2]}! Ese día seré el primero en felicitarte 🎉", Mood.EXCITED, 10, fx = Fx.CONFETTI)
+        }
+        // --- planes que te importan: te preguntará qué tal después
+        Regex("(?:^|\\b)(manana|pasado manana|esta tarde|esta noche|hoy|el lunes|el martes|el miercoles|el jueves|el viernes|el sabado|el domingo)? ?(?:tengo|voy a tener|me toca) (?:un |una |el |la |mi )?(examen|entrevista|partido|cita|viaje|medico|dentista|reunion|concierto|presentacion|competicion|carrera|operacion|boda|fiesta|clase de [a-z]+|prueba)").find(t)?.let { m ->
+            val whenW = m.groupValues[1]; val what = m.groupValues[2]
+            val today = java.time.LocalDate.now()
+            val days = mapOf("lunes" to 1, "martes" to 2, "miercoles" to 3, "jueves" to 4, "viernes" to 5, "sabado" to 6, "domingo" to 7)
+            val eventDay = when {
+                whenW == "pasado manana" -> today.plusDays(2)
+                whenW == "manana" -> today.plusDays(1)
+                whenW.startsWith("el ") -> { val d = days[whenW.removePrefix("el ")] ?: 1; var x = today.plusDays(1); while (x.dayOfWeek.value != d) x = x.plusDays(1); x }
+                else -> today
+            }
+            mem.followUps.removeAll { it.first == what }
+            mem.followUps += what to eventDay.plusDays(if (whenW in setOf("hoy", "esta tarde", "esta noche", "")) 1 else 1).toEpochDay()
+            val luck = if (what in setOf("fiesta", "concierto", "viaje", "boda")) "¡Qué bien! ¡Disfrútalo mucho! 🎉" else "¡Mucha suerte! 🍀 Tú puedes."
+            return Reply("$luck Me lo apunto y luego te pregunto qué tal tu $what 😉", Mood.EXCITED, 4, fx = Fx.STARS)
+        }
+
         reName.find(t)?.let { m ->
             val n = inp.g(m, 1).replaceFirstChar { it.uppercase() }
             mem.userName = n
@@ -163,6 +205,7 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         reGreet.find(t)?.let {
             val n = mem.userName?.let { " $it" } ?: ""
             val hi = pick("¡Hola$n! 👋", "¡Holaaa$n! Te estaba esperando 🥰", "¡Ey$n! ¿Qué tal todo?")
+            dueFollowUp()?.let { return Reply("$hi\n$it", Mood.CURIOUS, 2) }
             return Reply(askCuriosity("$hi\n❓ Pregunta del día: ") ?: "$hi ¿Qué aprendemos hoy?", Mood.EXCITED)
         }
         reTeach.find(t)?.let { m ->
@@ -233,10 +276,14 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
             var key = whatM.groupValues[1]
             if (key.startsWith("mi ")) key = "tu " + key.removePrefix("mi ")
             val k2 = if (key.startsWith("tu ")) key else stripArt(key)
-            (mem.facts[k2] ?: mem.facts.entries.firstOrNull { it.key.contains(k2) || k2.contains(it.key) }?.value)?.let {
-                return Reply(pick("¡Eso lo sé! ", "¡Fácil! ", "Me lo enseñaste tú: ") + it.say(), Mood.EXCITED, 3)
-            }
+            // 1) dato exacto que le enseñaste  2) su enciclopedia  3) dato parecido
+            val exact = mem.facts[k2] ?: mem.facts[singular(k2)] ?: mem.facts.entries.firstOrNull { singular(it.key) == singular(k2) }?.value
+            exact?.let { lastTopic = it.topic; lastCat = null; return Reply(pick("¡Eso lo sé! ", "¡Fácil! ", "Me lo enseñaste tú: ") + it.say(), Mood.EXCITED, 3) }
             know(t)?.let { return fromKnow(it) }
+            mem.facts.entries.firstOrNull { (it.key.contains(k2) || k2.contains(it.key)) && it.key.length < k2.length + 12 }?.value?.let {
+                lastTopic = it.topic; lastCat = null
+                return Reply("Creo que hablas de esto: " + it.say() + " 🤓", Mood.CURIOUS, 2)
+            }
             if (k2.startsWith("tu ")) {
                 pending = k2; pendingTopic = k2.replaceFirst("tu ", "Tu ")
                 return Reply("¡Todavía no me lo has contado! ¿Cuál es? 👂", Mood.CURIOUS, 1)
@@ -250,7 +297,12 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
 
         // ---------- respuesta a una pregunta que Nubo hizo antes ----------
         val p = pending
-        if (p != null && !raw.contains('?')) {
+        // una frase completa «X es Y» sobre otra cosa NO es la respuesta a la pregunta pendiente
+        val ownStatement = Regex("^(?:el |la |los |las |mi |mis )?([a-z0-9 ]{2,30}?) (es|son|era|fue|esta|estan|se llama) ").find(t)?.groupValues?.get(1)?.let { subj ->
+            val pw = norm(p ?: "").split(' ').filter { it.length > 3 }.map { singular(it) }
+            pw.none { w -> subj.split(' ').any { singular(it) == w } }
+        } == true
+        if (p != null && !raw.contains('?') && !ownStatement) {
             pending = null
             val label = curiosities.firstOrNull { it.first == p }?.second ?: pendingTopic ?: p
             val f = if (p.startsWith("tu ")) Fact(label, "es $raw") else Fact(label, raw.trim(), 1)
@@ -271,6 +323,18 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
             pending = t; pendingTopic = raw.trim()
             return Reply(pick("¡Buena pregunta! Aún no lo sé 🤔 Si me das la respuesta, la recordaré para siempre.",
                 "Mi cerebro aún es pequeñito para eso 🐣 ¿Me lo enseñas? (Con un modelo IA importado en «Estilo» podré pensar mucho más)"), Mood.CURIOUS, 1)
+        }
+        // --- aprende sin fórmulas: «Kiwi es mi perro», «los pulpos son listísimos»
+        if (!isQuestion) Regex("^(?:el |la |los |las |mi |mis )?([a-z0-9 ]{2,30}?) (es|son|era|fue|se llama) (.{2,80})$").find(t)?.let { m ->
+            val subj = m.groupValues[1].trim()
+            val banned = setOf("hoy", "manana", "ayer", "esto", "eso", "aquello", "todo", "nada", "que", "quien", "como", "lo", "esta", "este", "ahora", "aqui", "alli", "tu", "usted")
+            if (subj.split(' ').size <= 4 && subj.split(' ').first() !in banned) {
+                val topic = inp.g(m, 1).ifBlank { subj }
+                val pred = (inp.g(m, 2) + " " + inp.g(m, 3)).replace(Regex("\\bmi\\b", RegexOption.IGNORE_CASE), "tu").replace(Regex("\\bmis\\b", RegexOption.IGNORE_CASE), "tus")
+                    .replace(Regex("\\bconmigo\\b", RegexOption.IGNORE_CASE), "contigo")
+                mem.facts[stripArt(subj)] = Fact(topic, pred); mem.inc("taught"); lastTopic = topic; lastCat = null
+                return Reply(pick("📝 ¡Apuntado! ", "🧠 Guardado: ", "¡Anda! Me lo apunto: ") + "${topic.replaceFirstChar { it.uppercase() }} $pred", Mood.HAPPY, 6, fx = Fx.STARS)
+            }
         }
         if (rnd.nextFloat() < 0.55f) askCuriosity("¡Ajá! Oye, una cosa… ")?.let { return Reply(it, Mood.CURIOUS, 1) }
         return Reply(pick("¡Qué interesante! Cuéntame más 👀", "Hmm, hmm… sí, sí, te escucho 🐾", "¡Anda! No lo sabía 😮",
@@ -586,6 +650,7 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         }
         if (mem.likes.isNotEmpty()) opts += { "Estaba pensando en ${mem.likes.random(rnd)}… ¡ya entiendo por qué te gusta! 😄" to Mood.HAPPY }
         opts += { funFacts.random(rnd) to Mood.CURIOUS }
+        dueFollowUp(peek = true)?.let { opts.clear(); opts += { (dueFollowUp() ?: it) to Mood.CURIOUS } }
         ctx.watched.lastOrNull()?.let { w -> opts += { "Sigo pensando en «${w.take(50)}», lo que vimos juntos… ¿qué te pareció? 🍿" to Mood.CURIOUS } }
         if (knowledge.isNotEmpty()) opts += { "Estaba leyendo mi enciclopedia… ${knowledge.random(rnd).answer}" to Mood.CURIOUS }
         return opts.random(rnd)()
@@ -619,16 +684,39 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         return out.distinctBy { it.label }.take(6)
     }
 
+    /** Si la frase es del tipo «X es Y» con un sujeto concreto, devuelve X. */
+    private fun implicitSubject(t: String): String? =
+        Regex("^(?:el |la |los |las |mi |mis )?([a-z0-9 ]{2,30}?) (es|son|era|fue|se llama) (.{2,80})$").find(t)?.groupValues?.get(1)?.trim()
+            ?.takeIf { it.split(' ').size <= 4 && it.split(' ').first() !in setOf("hoy", "manana", "ayer", "esto", "eso", "aquello", "todo", "nada", "que", "quien", "como", "lo", "esta", "este", "ahora", "aqui", "alli", "tu", "usted") }
+
+    /** «pulpos» → «pulpo», «animales» → «animal» (aproximado, suficiente para buscar). */
+    fun singular(s: String): String = s.split(' ').joinToString(" ") { w ->
+        when {
+            w.length > 5 && w.endsWith("es") && w[w.length - 3] !in "aeiou" -> w.dropLast(2)
+            w.length > 3 && w.endsWith("s") && !w.endsWith("ss") -> w.dropLast(1)
+            else -> w
+        }
+    }
+
+    /** Pregunta pendiente por algo que le contaste («¿Qué tal el examen?»), si ya es el día. */
+    fun dueFollowUp(peek: Boolean = false): String? {
+        val today = java.time.LocalDate.now().toEpochDay()
+        val f = mem.followUps.firstOrNull { it.second <= today } ?: return null
+        if (!peek) mem.followUps.remove(f)
+        return pick("🤞 Oye… ¿qué tal fue tu ${f.first}? ¡Cuéntame!", "¡Me acordaba de ti! ¿Cómo salió lo de tu ${f.first}? 👀", "¿Y tu ${f.first}? ¡Quiero saberlo todo!")
+    }
+
     // ---------- enciclopedia incluida y ayuda de Claude ----------
     /** Busca en el paquete de conocimiento: gana la entrada con más (y más largas) palabras clave presentes. */
-    fun know(t: String): KnowEntry? {
+    fun know(t0: String): KnowEntry? {
+        val t = "$t0 ${singular(t0)}"
         val padded = " $t "
         return knowledge.map { e -> e to e.keys.filter { padded.contains(" ${it.trim()} ") }.sumOf { it.length } }
             .filter { it.second > 0 }.maxByOrNull { it.second }?.first
     }
 
     private fun fromKnow(e: KnowEntry): Reply {
-        mem.inc("encyclopedia")
+        mem.inc("encyclopedia"); lastTopic = e.keys.first(); lastCat = e.cat
         return Reply(pick("📚 ", "¡Esto lo sé! ", "Según mi enciclopedia: ", "🤓 ") + e.answer, Mood.EXCITED, 2, fx = Fx.STARS)
     }
 

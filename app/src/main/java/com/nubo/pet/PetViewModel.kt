@@ -140,6 +140,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         brain.askClaude = { q, c -> claude.ask(q, c, look.name) }
         OverlayService.prefs(app).edit().putBoolean("reactVideos", mem.reactVideos).apply()
         syncExplorer()
+        NuboJob.schedule(app)
         tracker.onUpdate = ::onLocation
         viewModelScope.launch { if (llm.modelFile.exists()) { llmBusy = true; llmReady = llm.load(); llmBusy = false } }
         if (llm.downloadId >= 0) watchDownload()
@@ -178,6 +179,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         lastInteraction = System.currentTimeMillis()
         val hour = LocalTime.now().hour
         if (hour in 0..4) unlock("night")
+        learnActiveHour(hour)
         viewModelScope.launch {
             thinking = true
             val r = brain.respond(clean, ctx())
@@ -401,6 +403,21 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     fun changeWander(v: Boolean) { wander = v; mem.wander = v; save() }
 
     /** Al minimizar la app: Nubo sale a pasear por la pantalla (si está activado y hay permiso). */
+    // ================= autonomía =================
+    var visits by mutableStateOf(NuboJob.prefs(app).getBoolean("visits", true)); private set
+    var autoNotes by mutableStateOf(NuboJob.prefs(app).getBoolean("notes", true)); private set
+    var visitMin by mutableIntStateOf(NuboJob.prefs(app).getInt("visitMin", 90)); private set
+    fun changeVisits(v: Boolean) { visits = v; NuboJob.prefs(getApplication()).edit().putBoolean("visits", v).apply() }
+    fun changeAutoNotes(v: Boolean) { autoNotes = v; NuboJob.prefs(getApplication()).edit().putBoolean("notes", v).apply() }
+    fun changeVisitMin(v: Int) { visitMin = v; NuboJob.prefs(getApplication()).edit().putInt("visitMin", v).apply() }
+    /** Horas a las que sueles hablar con Nubo (para que sus visitas lleguen cuando sueles estar con el móvil). */
+    fun activeHours(): List<Int> = (0..23).filter { mem.count("h$it") > 0 }.sortedByDescending { mem.count("h$it") }.take(6).sorted()
+    private fun learnActiveHour(h: Int) {
+        mem.inc("h$h")
+        NuboJob.prefs(getApplication()).edit().putString("activeHours", activeHours().joinToString(",")).apply()
+    }
+    fun visitNow() { NuboJob.startVisit(getApplication()) }
+
     // ================= horario de sueño =================
     /**
      * Modo silencio: si tú duermes (horario de noche) o el móvil está en «No molestar», Nubo no habla en voz alta,

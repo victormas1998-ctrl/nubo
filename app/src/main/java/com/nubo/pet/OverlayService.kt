@@ -116,8 +116,12 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) { prefs(this).edit().putBoolean("stopped", true).apply(); stopSelf() }
-        else reloadLook()
+        when (intent?.action) {
+            ACTION_STOP -> { prefs(this).edit().putBoolean("stopped", true).apply(); stopSelf() }
+            // visita por sorpresa: viene un rato y se marcha solo
+            ACTION_VISIT -> { reloadLook(); if (visitUntil == 0L) visitUntil = System.currentTimeMillis() + Random.nextLong(70_000, 160_000) }
+            else -> { reloadLook(); visitUntil = 0L }  // paseo normal: se queda
+        }
         return START_STICKY
     }
 
@@ -224,6 +228,8 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         var nextSnack = System.currentTimeMillis() + 15_000
         while (true) {
             delay(Random.nextLong(3500, 8000))
+            if (visitUntil > 0L && System.currentTimeMillis() > visitUntil && !dragging) { leaveVisit(); continue }
+            if (visitUntil == -1L) continue
             if (dragging || busy?.isActive == true) continue
             val nm = getSystemService(android.app.NotificationManager::class.java)
             if (nm.currentInterruptionFilter > android.app.NotificationManager.INTERRUPTION_FILTER_ALL) { mood = Mood.SLEEPY; continue }
@@ -470,6 +476,23 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
     // ------------------------------------------------------------ modo explorador
     private var lastExplore = 0L
+    private var visitUntil = 0L
+
+    /** Fin de la visita: se despide, se mete en un portal y desaparece. */
+    private fun leaveVisit() {
+        visitUntil = -1L
+        busy?.cancel()
+        busy = scope.launch {
+            rotationDeg = 0f
+            say(listOf("¡Me vuelvo a casa! 👋 Ábreme cuando quieras", "¡Qué buena visita! Hasta luego 🦎", "Me voy a nadar un rato 🫧 ¡Chao!").random(), Mood.HAPPY)
+            delay(1800)
+            tween(350, easeOut) { portal = it }
+            tween(380) { appearScale = 1 - it }
+            tween(250) { portal = 1 - it }
+            prefs(this@OverlayService).edit().putBoolean("stopped", true).apply()
+            stopSelf()
+        }
+    }
     private fun tryExplore(now: Long): Boolean {
         val pr = prefs(this)
         if (!pr.getBoolean("explorer", false)) return false
@@ -675,6 +698,7 @@ class OverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
     companion object {
         const val ACTION_STOP = "com.nubo.pet.STOP_OVERLAY"
+        const val ACTION_VISIT = "com.nubo.pet.VISIT"
         fun prefs(c: Context) = c.getSharedPreferences("overlay", Context.MODE_PRIVATE)
     }
 }

@@ -1,0 +1,137 @@
+package com.nubo.pet
+
+import android.app.NotificationManager
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.PixelFormat
+import android.provider.Settings
+import android.view.View
+import android.view.WindowManager
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalTime
+import kotlin.random.Random
+
+/**
+ * Autonomía SIN servicio permanente: el programador de tareas de Android despierta a Nubo cada ~30 min
+ * aunque la app esté cerrada. Nubo decide qué hacer (o nada) y se vuelve a dormir enseguida:
+ *  - avisos: buenos días a tu hora, «te echo de menos», tu cumpleaños, no perder la racha;
+ *  - visitas por sorpresa a tu pantalla, en las horas en que ha aprendido que sueles estar con el móvil.
+ * Respeta siempre tu sueño y el modo «No molestar».
+ */
+class NuboJob : JobService() {
+    override fun onStartJob(params: JobParameters?): Boolean {
+        Thread {
+            runCatching { think(applicationContext) }
+            jobFinished(params, false)
+        }.start()
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters?) = false
+
+    companion object {
+        private const val JOB_ID = 4711
+
+        fun schedule(ctx: Context) {
+            val js = ctx.getSystemService(JobScheduler::class.java) ?: return
+            if (js.allPendingJobs.any { it.id == JOB_ID }) return
+            val job = JobInfo.Builder(JOB_ID, ComponentName(ctx, NuboJob::class.java))
+                .setPeriodic(30 * 60_000L, 10 * 60_000L)
+                .setPersisted(true)                 // sobrevive a reinicios
+                .build()
+            runCatching { js.schedule(job) }
+        }
+
+        fun prefs(ctx: Context) = ctx.getSharedPreferences("autonomy", Context.MODE_PRIVATE)
+
+        /** La «cabeza» de Nubo cuando la app está cerrada. */
+        fun think(ctx: Context) {
+            val mem = Memory(File(ctx.filesDir, "nubo.json")).apply { load() }
+            val p = prefs(ctx)
+            val name = mem.look.name
+            val now = System.currentTimeMillis()
+            val today = LocalDate.now()
+            val t = LocalTime.now(); val minute = t.hour * 60 + t.minute
+            val inBed = if (mem.bedMin > mem.wakeMin) minute >= mem.bedMin || minute < mem.wakeMin else minute in mem.bedMin until mem.wakeMin
+            val dnd = runCatching { ctx.getSystemService(NotificationManager::class.java).currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL }.getOrDefault(false)
+            val quiet = (mem.sleepOn && inBed) || dnd
+            val notes = p.getBoolean("notes", true)
+            fun once(key: String, period: String): Boolean { // true si aún no se ha hecho en este periodo
+                if (p.getString(key, "") == period) return false
+                p.edit().putString(key, period).apply(); return true
+            }
+            val who = mem.userName?.let { ", $it" } ?: ""
+
+            if (notes && !dnd) {
+                // 🎂 cumpleaños
+                if (mem.count("bdayMonth") == today.monthValue && mem.count("bdayDay") == today.dayOfMonth && !inBed && once("bday", "${today.year}"))
+                    Tools.notify(ctx, "🎂 ¡¡Feliz cumpleaños$who!!", "$name te ha preparado una fiesta de burbujas 🫧🎉 ¡Entra a verla!")
+                // ☀️ buenos días (hasta 90 min después de tu hora de levantarte)
+                if (mem.sleepOn && minute in mem.wakeMin until mem.wakeMin + 90 && once("morning", today.toString()))
+                    Tools.notify(ctx, "☀️ ¡Buenos días$who!", listOf("$name se ha despertado con ganas de aprender algo nuevo 🤓",
+                        "$name ha soñado con gusanitos 🪱 ¿Y tú?", "¡Hoy va a ser un gran día! $name te espera 🦎").random())
+                // 🥺 te echa de menos
+                if (!quiet && now - mem.lastSeen > 24 * 3_600_000L && once("miss", today.toString()))
+                    Tools.notify(ctx, "🥺 $name te echa de menos", "Hace un día que no hablamos… ¿Me cuentas algo?")
+                // 🔥 no perder la racha
+                if (!quiet && mem.streak >= 2 && mem.lastDay == today.toEpochDay() - 1 && minute in 19 * 60..21 * 60 + 30 && once("streak", today.toString()))
+                    Tools.notify(ctx, "🔥 ¡Racha de ${mem.streak} días!", "Pasa a saludar a $name para no perderla 🦎")
+                // 🤞 lo que le contaste
+                mem.followUps.firstOrNull { it.second <= today.toEpochDay() }?.let { f ->
+                    if (!quiet && minute in 17 * 60..21 * 60 && once("follow-${f.first}", today.toString()))
+                        Tools.notify(ctx, "🤞 $name se acuerda de ti", "¿Qué tal fue tu ${f.first}? ¡Cuéntamelo!")
+                }
+            }
+
+            // 🦎 visita por sorpresa a tu pantalla
+            if (!quiet && p.getBoolean("visits", true) && Settings.canDrawOverlays(ctx)) {
+                val active = p.getString("activeHours", "")!!.split(",").mapNotNull { it.toIntOrNull() }.toSet()
+                val goodHour = if (active.size >= 3) t.hour in active else t.hour in 10..21
+                val lastVisit = p.getLong("lastVisit", 0)
+                val overlayRunning = !OverlayService.prefs(ctx).getBoolean("stopped", true)
+                val freq = p.getInt("visitMin", 90)
+                if (goodHour && !overlayRunning && now - lastVisit > freq * 60_000L && Random.nextFloat() < 0.6f && Explorer.onHomeScreen(ctx) != false) {
+                    p.edit().putLong("lastVisit", now).apply()
+                    startVisit(ctx)
+                }
+            }
+        }
+
+        /**
+         * Lanza una visita: Android 15 solo deja arrancar el paseo en segundo plano si la app ya tiene algo
+         * visible en pantalla, así que se pone un punto invisible de 1 px un instante.
+         */
+        fun startVisit(ctx: Context) {
+            val wm = ctx.getSystemService(WindowManager::class.java)
+            val dot = View(ctx)
+            val lp = WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT)
+            val main = android.os.Handler(android.os.Looper.getMainLooper())
+            main.post {
+                runCatching { wm.addView(dot, lp) }
+                runCatching {
+                    OverlayService.prefs(ctx).edit().putBoolean("stopped", false).apply()
+                    ctx.startForegroundService(Intent(ctx, OverlayService::class.java).setAction(OverlayService.ACTION_VISIT))
+                }.onFailure {
+                    OverlayService.prefs(ctx).edit().putBoolean("stopped", true).apply()
+                    Tools.notify(ctx, "🦎 ¡Nubo quiere salir a jugar!", "Toca para abrir la app y saludarle")
+                }
+                main.postDelayed({ runCatching { wm.removeView(dot) } }, 3000)
+            }
+        }
+    }
+}
+
+/** Al reiniciar el móvil, Nubo vuelve a programarse solo. */
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, i: Intent) {
+        if (i.action == Intent.ACTION_BOOT_COMPLETED || i.action == Intent.ACTION_MY_PACKAGE_REPLACED) NuboJob.schedule(ctx)
+    }
+}

@@ -44,6 +44,8 @@ class Memory(private val file: File) {
     /** Lo que habéis visto o escuchado juntos (título, app, cuándo, ¿es vídeo?). Solo en el móvil. */
     val watched = ArrayList<Triple<String, String, Long>>()
     var reactVideos = true
+    /** Cosas que le contaste y por las que te preguntará después: (qué, día en que preguntar). */
+    val followUps = ArrayList<Pair<String, Long>>()
     var explorer = false
     val explorerApps = LinkedHashSet<String>()
     var explorerMin = 20
@@ -101,6 +103,7 @@ class Memory(private val file: File) {
             sleepUntil = o.optLong("sleepUntil"); lastWake = o.optLong("lastWake"); voiceName = o.optString("vn", ""); wander = if (o.has("wander")) o.optBoolean("wander") else true
             o.optJSONArray("watched")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { watched += Triple(it.getString(0), it.getString(1), it.getLong(2)) } }
             if (o.has("reactVideos")) reactVideos = o.optBoolean("reactVideos")
+            o.optJSONArray("followUps")?.let { a -> for (i in 0 until a.length()) a.getJSONArray(i).let { followUps += it.getString(0) to it.getLong(1) } }
             explorer = o.optBoolean("explorer"); if (o.has("explorerMin")) explorerMin = o.optInt("explorerMin")
             o.optJSONArray("explorerApps")?.let { a -> for (i in 0 until a.length()) explorerApps += a.getString(i) }
             o.optJSONArray("chat")?.let { a ->
@@ -133,6 +136,7 @@ class Memory(private val file: File) {
         o.put("vp", voicePreset).put("vn", voiceName)
         o.put("watched", JSONArray().apply { watched.takeLast(40).forEach { put(JSONArray().put(it.first).put(it.second).put(it.third)) } })
         o.put("reactVideos", reactVideos)
+        o.put("followUps", JSONArray().apply { followUps.takeLast(20).forEach { put(JSONArray().put(it.first).put(it.second)) } })
         o.put("explorer", explorer).put("explorerMin", explorerMin).put("explorerApps", JSONArray(explorerApps.toList()))
         o.put("bed", bedMin).put("wake", wakeMin).put("useAlarms", useAlarms).put("sleepOn", sleepOn)
         o.put("sleepUntil", sleepUntil).put("lastWake", lastWake)
