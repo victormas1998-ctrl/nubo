@@ -115,7 +115,11 @@ fun StyleScreen(vm: PetViewModel) {
             }
             Switch(checked = look.portalGun, onCheckedChange = { vm.updateLook(look.copy(portalGun = it)) })
         }
-        Chooser("Escenario", Unlocks.scenes, look.scene, lvl) { vm.updateLook(look.copy(scene = it)) }
+        val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { vm.setBackgroundPhoto(it) } }
+        Chooser("Escenario", Unlocks.scenes, look.scene, lvl) {
+            if (it == Unlocks.scenes.lastIndex) { vm.internalNavigation(); photoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            else vm.updateLook(look.copy(scene = it))
+        }
         Text("Sube de nivel enseñándole cosas, jugando, cuidándolo y explorando. En el nivel 3 crece y en el 6 evoluciona ✨",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
 
@@ -277,6 +281,10 @@ private fun VoiceCard(vm: PetViewModel) {
             Text("Tono: ${vm.voicePitch} %", style = MaterialTheme.typography.labelLarge)
             androidx.compose.material3.Slider(value = vm.voicePitch.toFloat(), onValueChange = { vm.changeVoiceTune(pitch = it.toInt()) },
                 onValueChangeFinished = { vm.testVoice() }, valueRange = 50f..200f, steps = 14)
+            Text("Volumen de los efectos: ${vm.fxVolume} %", style = MaterialTheme.typography.labelLarge)
+            androidx.compose.material3.Slider(value = vm.fxVolume.toFloat(), onValueChange = { vm.changeFxVolume(it.toInt()) },
+                onValueChangeFinished = { com.nubo.pet.SoundFx.squeak() }, valueRange = 0f..100f, steps = 9)
+            ToggleRow("🌊 Sonido del escenario", "Olas en la playa y el mar, lluvia si llueve, un rumor suave en los demás (con la app abierta)", vm.sceneAmbient) { vm.changeSceneAmbient(it) }
             ToggleRow("🔁 Conversación continua", "Después de responderte por voz, vuelve a escucharte solo", vm.continuousVoice) { vm.changeContinuousVoice(it) }
             ToggleRow("✂️ Solo frases cortas", "Lee en voz alta solo la primera frase de las respuestas largas", vm.voiceShort) { vm.changeVoiceShort(it) }
             Text("De noche habla en susurros y, si pones el móvil boca abajo, se calla.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)

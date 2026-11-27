@@ -88,6 +88,10 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     var voiceShort by mutableStateOf(mem.count("voiceShort") == 1); private set
     var homeScale by mutableIntStateOf(mem.counters["homeScale"] ?: 100); private set
     var continuousVoice by mutableStateOf(mem.count("contVoice") == 1); private set
+    var fxVolume by mutableIntStateOf(mem.counters["fxVol"] ?: 60); private set
+    var sceneAmbient by mutableStateOf(mem.count("sceneAmbient") == 1); private set
+    var photoStamp by mutableIntStateOf(0); private set
+    @Suppress("unused") private val fxInit = run { SoundFx.volume = fxVolume / 100f }
     // ---- tanda 9: cuidados
     /** Suciedad 0..100: sube con el tiempo y al explorar; el baño la quita. */
     var dirt by mutableFloatStateOf((mem.counters["dirt"] ?: 0).toFloat()); private set
@@ -278,6 +282,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     private fun unlock(id: String) {
         if (id in mem.achievements) return
         val a = Achievements.all.firstOrNull { it.first == id } ?: return
+        if (foreground && !quiet) SoundFx.fanfare()
         mem.achievements += id; achievements += id
         messages += ChatMsg(true, "🏆 ¡Logro desbloqueado: «${a.second}»! ${a.third}.")
         fx.tryEmit(Fx.STARS)
@@ -391,6 +396,8 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
                     .onFailure { runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
             }
             is PetAction.Weather -> fetchWeather()
+            is PetAction.Ambient -> if (a.kind == "stop") SoundFx.stopAmbient() else SoundFx.ambient(a.kind, a.minutes)
+            is PetAction.Calendar -> readCalendar(a.dayOffset)
             is PetAction.ShareText -> {
                 skipLeave = true
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, a.text)
@@ -455,7 +462,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         if (onTime) messages += ChatMsg(true, "🕐 ¡Comida a su hora! +5 💖")
         energy = (energy + f.energy).coerceIn(0f, 100f); happiness = (happiness + joy).coerceIn(0f, 100f)
         mem.energy = energy; mem.happiness = happiness
-        mem.inc("feeds"); fx.tryEmit(Fx.FOOD)
+        mem.inc("feeds"); fx.tryEmit(Fx.FOOD); if (!quiet) SoundFx.munch()
         when {
             i == fav && mem.count("favFound") == 0 -> { mem.counters["favFound"] = 1; say("¡¡${f.emoji}!! ¡Has descubierto mi comida favorita secreta! 😍 (+10 💖)", Mood.LOVE); fx.tryEmit(Fx.HEARTS); addCoins(10) }
             i == fav -> say("¡${f.name}! Mi favorito secreto 😍", Mood.LOVE)
@@ -470,7 +477,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         when (id) {
             "comb" -> { happiness = (happiness + 8f).coerceAtMost(100f); fx.tryEmit(Fx.HEARTS); care("wkPets")
                 say(listOf("💇 ¡Peinado de branquias! Ahora soy el ajolote más guapo del lago ✨", "Mmm, cosquillitas en las branquias 🥰").random(), Mood.LOVE) }
-            "bath" -> { happiness = (happiness + 10f).coerceAtMost(100f); fx.tryEmit(Fx.BUBBLES); updateDirt(0f); care("wkBaths")
+            "bath" -> { happiness = (happiness + 10f).coerceAtMost(100f); fx.tryEmit(Fx.BUBBLES); updateDirt(0f); care("wkBaths"); if (!quiet) repeat(3) { SoundFx.bubble() }
                 say(listOf("¡Splash! 🫧 Los ajolotes vivimos en el agua, ¡esto es el paraíso!", "Burbujitas… 🛁 qué gustito", "¡Glu glu glu! 🫧").random(), Mood.LOVE) }
             "nap" -> { sleeping = true; energy = (energy + 15f).coerceAtMost(100f); fx.tryEmit(Fx.ZZZ); say("Una siestecita… 😴 Tócame para despertarme.", Mood.SLEEPY) }
             "ball" -> { mem.inc("games"); fx.tryEmit(Fx.STARS); react(Mood.EXCITED, 2500); updateFitness(fitness + 15f); updateDirt(dirt + 5f); care("wkPlays")
@@ -632,6 +639,52 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     /** ¿Está lloviendo según el último parte (de hace menos de 3 h)? Para el escenario. */
     val rainingNow: Boolean get() = (System.currentTimeMillis() / 60_000).toInt() - mem.count("wxAt") < 180 && mem.count("wxCode").let { it in 51..67 || it in 80..82 || it in 95..99 }
 
+    fun changeFxVolume(v: Int) { fxVolume = v; SoundFx.volume = v / 100f; setCounter("fxVol", v) }
+    fun changeSceneAmbient(v: Boolean) { sceneAmbient = v; setCounter("sceneAmbient", if (v) 1 else 0); if (v) startSceneAmbient() else SoundFx.stopAmbient() }
+    private fun startSceneAmbient() {
+        if (!sceneAmbient || quiet) return
+        SoundFx.ambient(when { rainingNow -> "lluvia"; look.scene in listOf(2, 6, 7, 9) -> "olas"; else -> "suave" }, 120)
+    }
+
+    /** Lee tus eventos del día del calendario del móvil (pide permiso la primera vez). */
+    private fun readCalendar(off: Int) {
+        val ctx = getApplication<Application>()
+        if (ctx.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            say("📅 Necesito permiso para leer tu calendario (solo lo leo, no cambio nada). Acéptalo y pregúntamelo otra vez.", Mood.CURIOUS)
+            events.tryEmit(UiEvent.AskPermission(android.Manifest.permission.READ_CALENDAR)); return
+        }
+        val day = LocalDate.now().plusDays(off.toLong())
+        val zone = java.time.ZoneId.systemDefault()
+        val start = day.atStartOfDay(zone).toInstant().toEpochMilli(); val end = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val uri = android.provider.CalendarContract.Instances.CONTENT_URI.buildUpon().also { android.content.ContentUris.appendId(it, start); android.content.ContentUris.appendId(it, end) }.build()
+        val items = runCatching {
+            ctx.contentResolver.query(uri, arrayOf(android.provider.CalendarContract.Instances.TITLE, android.provider.CalendarContract.Instances.BEGIN, android.provider.CalendarContract.Instances.ALL_DAY),
+                null, null, android.provider.CalendarContract.Instances.BEGIN + " ASC")?.use { c ->
+                val f = java.text.SimpleDateFormat("HH:mm", java.util.Locale("es", "ES"))
+                buildList { while (c.moveToNext() && size < 10) add((if (c.getInt(2) == 1) "Todo el día" else f.format(java.util.Date(c.getLong(1)))) + " · " + (c.getString(0) ?: "(sin título)")) }
+            }
+        }.getOrNull().orEmpty()
+        val d = if (off == 0) "hoy" else "mañana"
+        say(if (items.isEmpty()) "📅 No tienes nada en el calendario para $d. ¡Día libre! 🎉" else "📅 Para $d tienes:\n" + items.joinToString("\n") { "• $it" }, Mood.HAPPY)
+    }
+
+    /** Foto propia de fondo: se reduce y se guarda dentro de la app. */
+    fun setBackgroundPhoto(uri: Uri) = viewModelScope.launch {
+        val ctx = getApplication<Application>()
+        val ok = withContext(Dispatchers.IO) {
+            runCatching {
+                val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) }
+                var sample = 1; while (maxOf(opts.outWidth, opts.outHeight) / sample > 1600) sample *= 2
+                val bmp = ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) } ?: return@runCatching false
+                java.io.File(ctx.filesDir, "fondo.jpg").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
+                true
+            }.getOrDefault(false)
+        }
+        if (ok) { photoStamp++; updateLook(look.copy(scene = Unlocks.scenes.lastIndex)); say("📷 ¡Qué fondo más bonito! Ahora vivo en tu foto 🖼️", Mood.EXCITED) }
+        else say("No he podido usar esa foto 😢", Mood.SAD)
+    }
+
     fun changeContinuousVoice(v: Boolean) { continuousVoice = v; setCounter("contVoice", if (v) 1 else 0) }
 
     // ---------------- conjuntos guardados ----------------
@@ -772,6 +825,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
             mem.inc("nights"); if (mem.count("nights") >= 1) unlock("sleep")
             if (announce) {
                 say("☀️ ¡¡Buenos días!! ${if (useAlarms) "He oído tu alarma ⏰ " else ""}¡He dormido genial! ¿Y tú? Hoy quiero aprender algo nuevo 🤓", Mood.EXCITED)
+                if (foreground) SoundFx.goodMorning()
                 fx.tryEmit(Fx.CONFETTI)
             }
         }
@@ -816,7 +870,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun pet() {
-        care("wkPets")
+        care("wkPets"); if (!quiet && !nightSleep) SoundFx.squeak()
         if (nightSleep) {
             annoyTaps++
             if (annoyTaps >= 4) { annoyTaps = 0; wakeUp(grumpy = true); return }
@@ -850,7 +904,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun jump() {
-        react(Mood.EXCITED, 1500); fx.tryEmit(Fx.STARS)
+        react(Mood.EXCITED, 1500); fx.tryEmit(Fx.STARS); if (!quiet) SoundFx.jump()
         talkMaybe(listOf("¡Wiiiii! 🤸", "¡Mira qué salto! 🚀", "¡Voltereta! 🌀").random())
     }
 
@@ -975,6 +1029,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         foreground = fg
         if (fg) {
             sensors.start(); sensors.setCompass(mapVisible); tracker.start(mapVisible)
+            startSceneAmbient()
             if (!powerRegistered) runCatching {
                 androidx.core.content.ContextCompat.registerReceiver(getApplication(), powerReceiver, IntentFilter(Intent.ACTION_POWER_CONNECTED), androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
                 powerRegistered = true
@@ -983,6 +1038,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
             skipLeave = false; onReturningToApp(); checkStreak(); syncOverlay(); updateSleep(announce = true)
         } else {
             sensors.stop(); tracker.stop(); voice?.stop()
+            if (sceneAmbient) SoundFx.stopAmbient()
             if (powerRegistered) { runCatching { getApplication<Application>().unregisterReceiver(powerReceiver) }; powerRegistered = false }
             viewModelScope.launch { delay(1500); NuboWidget.refresh(getApplication()) }
             if (nightSleep) runCatching { Tools.notifyAt(getApplication(), sleepUntil, "☀️ ¡Buenos días!", "${look.name} se ha despertado contigo. ¿Qué tal has dormido? 🦎") }

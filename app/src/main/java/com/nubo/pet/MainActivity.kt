@@ -79,7 +79,7 @@ class MainActivity : ComponentActivity() {
         uiPrefs.edit().putString("seenVersion", ver).apply()
         setContent {
             NuboTheme(vm.theme, vm.look.color) {
-                App(vm) { perms.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) }
+                App(vm, askPermission = { perms.launch(arrayOf(it)) }) { perms.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) }
                 var showNews by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(news != null) }
                 if (showNews && news != null) androidx.compose.material3.AlertDialog(
                     onDismissRequest = { showNews = false },
@@ -141,7 +141,7 @@ fun NuboTheme(mode: Int = 0, seed: Long = 0xFFFFA6C9, content: @Composable () ->
 }
 
 @Composable
-fun App(vm: PetViewModel, askNotifications: () -> Unit) {
+fun App(vm: PetViewModel, askPermission: (String) -> Unit = {}, askNotifications: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val ctx = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -154,6 +154,7 @@ fun App(vm: PetViewModel, askNotifications: () -> Unit) {
                 is UiEvent.Alarm -> if (!Tools.alarm(ctx, e.hour, e.minute, e.label)) toast(ctx, "No encuentro la app de reloj ⏰")
                 is UiEvent.Haptic -> haptic.performHapticFeedback(if (e.strong) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove)
                 is UiEvent.Speak -> {}
+                is UiEvent.AskPermission -> askPermission(e.permission)
                 UiEvent.AskNotifications -> if (Build.VERSION.SDK_INT >= 33 &&
                     ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) askNotifications()
             }

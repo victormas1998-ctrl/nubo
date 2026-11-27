@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -24,13 +25,23 @@ import kotlin.math.sin
 
 /** Fondo animado independiente, para que Nubo pueda pasear por encima. El suelo coincide con el de [Creature]. */
 @Composable
-fun SceneBackground(scene: Int, level: Int, modifier: Modifier = Modifier, raining: Boolean = false, tilt: () -> Float = { 0f }) {
+fun SceneBackground(scene: Int, level: Int, modifier: Modifier = Modifier, raining: Boolean = false, photoStamp: Int = 0, tilt: () -> Float = { 0f }) {
+    // 📷 «Mi foto»: tu foto de fondo, un poco oscurecida para que Nubo destaque
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val photo = androidx.compose.runtime.remember(scene, photoStamp) {
+        if (scene != 11) null else runCatching { android.graphics.BitmapFactory.decodeFile(java.io.File(ctx.filesDir, "fondo.jpg").path)?.asImageBitmap() }.getOrNull()
+    }
     val clock = rememberInfiniteTransition(label = "scene").animateFloat(0f, 600f, infiniteRepeatable(tween(600_000, easing = LinearEasing)), label = "t")
     // paralaje: al inclinar el móvil, el fondo se desplaza un poco al contrario que Nubo
     Canvas(modifier.graphicsLayer { scaleX = 1.08f; scaleY = 1.08f; translationX = -tilt() * size.width * 0.035f }) {
         val stage = when { level >= 6 -> 1f; level >= 3 -> 0.9f; else -> 0.78f }
         val r = size.minDimension * 0.30f * stage
-        drawScene(scene, java.time.LocalTime.now().hour, clock.value, center.y + r, raining)
+        if (photo != null) {
+            val sc = maxOf(size.width / photo.width, size.height / photo.height)
+            val w = (photo.width * sc).toInt(); val h = (photo.height * sc).toInt()
+            drawImage(photo, dstOffset = androidx.compose.ui.unit.IntOffset(((size.width - w) / 2).toInt(), ((size.height - h) / 2).toInt()), dstSize = androidx.compose.ui.unit.IntSize(w, h))
+            drawRect(Color.Black.copy(alpha = 0.18f), size = size)
+        } else drawScene(scene, java.time.LocalTime.now().hour, clock.value, center.y + r, raining)
     }
 }
 
@@ -64,7 +75,7 @@ fun DrawScope.drawScene(scene: Int, hour: Int, time: Float, groundY: Float, rain
         drawPath(Path().apply { moveTo(x1, y1); lineTo(x2, y2); lineTo(x3, y3); close() }, c)
 
     val today = java.time.LocalDate.now()
-    var s = if (scene == 10) 1 + today.dayOfYear % 9 else scene     // sorpresa diaria
+    var s = if (scene == 10) 1 + today.dayOfYear % 9 else if (scene == 11) 1 else scene     // sorpresa diaria · «Mi foto» sin foto = prado
     // ---- efectos de temporada encima de cualquier escenario (se dibujan al final)
     val md = today.monthValue * 100 + today.dayOfMonth
     val night = hour >= 21 || hour < 6

@@ -26,6 +26,19 @@ class Extras5(private val mem: Memory, private val rnd: Random) {
         if (Regex("(?:que tiempo hace|que tiempo va a hacer|va a llover|hace frio|hace calor|el tiempo de hoy|previsión del tiempo|prevision del tiempo|temperatura (?:de|que hace) (?:hoy|fuera|ahora))").containsMatchIn(t))
             return Reply("🌤️ Miro el cielo por la ventana de internet…", Mood.CURIOUS, 0, PetAction.Weather)
 
+        // 🎧 sonidos relajantes generados por Nubo
+        Regex("(?:pon|ponme|quiero|reproduce)? ?(?:el )?(?:sonido|ruido) (?:de (?:la )?(lluvia|olas|mar|playa)|blanco|relajante|suave|para dormir)(?: (?:durante|de) (\\d+) ?(?:minutos?|min))?").find(t)?.let { m ->
+            val kind = when (m.groupValues[1]) { "lluvia" -> "lluvia"; "olas", "mar", "playa" -> "olas"; else -> "suave" }
+            val mins = (m.groupValues[2].toIntOrNull() ?: 30).coerceIn(1, 180)
+            return Reply("🎧 Pongo sonido ${when (kind) { "lluvia" -> "de lluvia 🌧️"; "olas" -> "de olas 🌊"; else -> "suave 🌙" }} durante $mins minutos. Di «para el sonido» para quitarlo.", Mood.LOVE, 1, PetAction.Ambient(kind, mins))
+        }
+        if (has(t, "para el sonido", "quita el sonido", "apaga el sonido", "silencio el sonido")) return Reply("🔇 Sonido apagado.", Mood.NEUTRAL, 0, PetAction.Ambient("stop"))
+        // 📅 calendario del móvil
+        Regex("(?:que tengo|que hay|mis eventos|mi agenda) (?:en (?:el|mi) calendario|en la agenda|agendado)?(?: para)? ?(hoy|manana)?|calendario (?:de )?(hoy|manana)").find(t)?.let { m ->
+            if (!has(t, "calendario", "agenda", "eventos")) return@let
+            val off = if (t.contains("manana")) 1 else 0
+            return Reply("📅 Miro tu calendario…", Mood.CURIOUS, 0, PetAction.Calendar(off))
+        }
         // 🌎 tu país
         Regex("^(?:soy|vivo en|soy de) (espana|mexico|argentina|colombia)$").find(t)?.let { m ->
             val r = listOf("espana", "mexico", "argentina", "colombia").indexOf(m.groupValues[1])

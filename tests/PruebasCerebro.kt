@@ -342,6 +342,12 @@ fun main() = runBlocking {
     say("vísteme al azar", "", "RandomLook")
     say("diario de viajes", "casa")
     say("mi nombre se pronuncia Aaana", "Aaana")
+    println("── Tanda 12 ──")
+    say("pon sonido de lluvia durante 20 minutos", "lluvia", "Ambient(kind=lluvia, minutes=20)")
+    say("para el sonido", "apagado", "Ambient(kind=stop")
+    say("ruido blanco", "suave", "Ambient")
+    say("¿qué tengo hoy en el calendario?", "", "Calendar(dayOffset=0)")
+    say("mi agenda de mañana", "", "Calendar(dayOffset=1)")
     println("── Guardar y recargar la memoria ──")
     mem.inc("games", 3); mem.achievements += "first_fact"; mem.streak = 4
     mem.write(mem.snapshot())

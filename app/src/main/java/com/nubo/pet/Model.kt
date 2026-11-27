@@ -62,6 +62,8 @@ sealed interface PetAction {
     data object PasteNote : PetAction
     data object RandomLook : PetAction
     data class ShareText(val text: String) : PetAction
+    data class Ambient(val kind: String, val minutes: Int = 30) : PetAction
+    data class Calendar(val dayOffset: Int) : PetAction
 }
 
 data class Reply(
@@ -80,6 +82,7 @@ sealed interface UiEvent {
     data class Speak(val text: String) : UiEvent
     data class Haptic(val strong: Boolean) : UiEvent
     data object AskNotifications : UiEvent
+    data class AskPermission(val permission: String) : UiEvent
 }
 
 /** Comidas para elegir: emoji, nombre, energía, felicidad, nivel necesario, reacción. */
@@ -113,7 +116,7 @@ object Unlocks {
     val outfits = listOf("Ninguno" to 1, "🗡️ Caballero" to 1, "🔦 Agente" to 2, "🍄 Saltarín" to 2, "🚀 Astronauta" to 3,
         "🏴‍☠️ Pirata" to 2, "👨‍🍳 Chef" to 2, "🧙 Mago" to 4, "🚒 Bombero" to 3, "🦖 Dinosaurio" to 3, "🦸 Superhéroe" to 5)
     val scenes = listOf("Cielo real" to 1, "Prado" to 1, "Playa" to 2, "Espacio" to 3, "Bosque" to 4, "Nieve" to 5,
-        "Acuario" to 1, "Lago al atardecer" to 2, "Cueva de cristales" to 4, "Fondo marino" to 3, "🎲 Sorpresa diaria" to 2)
+        "Acuario" to 1, "Lago al atardecer" to 2, "Cueva de cristales" to 4, "Fondo marino" to 3, "🎲 Sorpresa diaria" to 2, "📷 Mi foto" to 1)
     val colors = listOf(
         0xFFFFA6C9, 0xFFFFD27F, 0xFF8FB8FF, 0xFF4A4A5E,
         0xFF7C9CFF, 0xFFFF8FAB, 0xFF7ED957, 0xFFFFC94D, 0xFFB18CFF, 0xFF5ED6D6,
