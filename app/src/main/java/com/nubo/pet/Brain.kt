@@ -762,6 +762,7 @@ class Brain(private val mem: Memory, private val llm: LocalLlm, private val know
         opts += { funFacts.random(rnd) to Mood.CURIOUS }
         opts += { extras2.compliment() to Mood.LOVE }
         extras5.outdoorIdea(ctx.hour)?.let { s -> opts += { s to Mood.HAPPY } }
+        if (rnd.nextInt(10) == 0) opts += { pick("¿Tienes otras mascotas virtuales? Que sepas que yo soy el original 😤🦎", "¿Verdad que soy tu ajolote favorito? Di que sí 🥺") to Mood.LOVE }
         extras3.idle(java.time.LocalDate.now())?.let { s -> repeat(2) { opts += { s to Mood.HAPPY } } }
         dueFollowUp(peek = true)?.let { opts.clear(); opts += { (dueFollowUp() ?: it) to Mood.CURIOUS } }
         ctx.watched.lastOrNull()?.let { w -> opts += { "Sigo pensando en «${w.take(50)}», lo que vimos juntos… ¿qué te pareció? 🍿" to Mood.CURIOUS } }

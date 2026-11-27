@@ -130,7 +130,8 @@ fun StyleScreen(vm: PetViewModel) {
                 Text("¿Cuánto habla por su cuenta?", fontWeight = FontWeight.Bold)
                 Segmented(listOf("🤫 Poco", "🙂 Normal", "🗣️ Mucho"), vm.chatty) { vm.changeChatty(it) }
                 Text("Tema de la app", fontWeight = FontWeight.Bold)
-                Segmented(listOf("📱 Auto", "☀️ Claro", "🌙 Oscuro"), vm.theme) { vm.changeTheme(it) }
+                Segmented(listOf("📱 Auto", "☀️ Claro", "🌙 Oscuro", "◐ Contraste"), vm.theme) { vm.changeTheme(it) }
+                ToggleRow("🫲 Modo zurdo", "El micrófono y el botón de enviar pasan al lado izquierdo", vm.leftHanded) { vm.changeLeftHanded(it) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Pasear libremente", fontWeight = FontWeight.Bold)

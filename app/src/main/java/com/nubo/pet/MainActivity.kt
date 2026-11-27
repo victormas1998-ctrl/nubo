@@ -130,7 +130,12 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun NuboTheme(mode: Int = 0, seed: Long = 0xFFFFA6C9, content: @Composable () -> Unit) {
-    val dark = when (mode) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
+    val dark = when (mode) { 1, 3 -> false; 2 -> true; else -> isSystemInDarkTheme() }
+    if (mode == 3) { // alto contraste: negro sobre blanco y colores intensos
+        MaterialTheme(colorScheme = lightColorScheme(primary = Color.Black, onPrimary = Color.White, secondary = Color(0xFF0033CC), primaryContainer = Color(0xFFFFEB3B),
+            onPrimaryContainer = Color.Black, background = Color.White, surface = Color.White, onSurface = Color.Black, outline = Color.Black, tertiary = Color(0xFFB00020)), content = content)
+        return
+    }
     // los colores de la app siguen el color de tu Nubo
     val c = Color(seed)
     fun mix(a: Color, b: Color, t: Float) = Color(a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t)

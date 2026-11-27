@@ -53,6 +53,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.nubo.pet.PetViewModel
 import com.nubo.pet.xpForLevel
 import kotlinx.coroutines.delay
@@ -127,6 +131,18 @@ fun HomeScreen(vm: PetViewModel) {
                     Text("pensando…", Modifier.padding(horizontal = 10.dp, vertical = 3.dp), color = Color.White, style = MaterialTheme.typography.labelMedium)
                 }
                 if (vm.torchOn) Text("🔦", Modifier.align(Alignment.TopEnd).padding(12.dp))
+                // 🐌 desde el nivel 8, un caracolito amigo vive en su escenario
+                if (vm.level >= 8) {
+                    val snail = rememberInfiniteTransition(label = "snail").animateFloat(0f, 1f, infiniteRepeatable(tween(60_000, easing = LinearEasing), RepeatMode.Reverse), label = "sx")
+                    Text("🐌", Modifier.align(Alignment.BottomStart).graphicsLayer { translationX = snail.value * 220.dp.toPx(); scaleX = if (snail.value > 0.5f) 1f else -1f }.padding(start = 12.dp, bottom = 20.dp), fontSize = 22.sp)
+                }
+            }
+            // 📌 mensajes fijados (mantén pulsado un mensaje para fijarlo o quitarlo)
+            val pins = vm.pinned()
+            if (pins.isNotEmpty()) Surface(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer) {
+                Text("📌 " + pins.last().take(90) + if (pins.size > 1) "  (+${pins.size - 1})" else "", Modifier.padding(8.dp), maxLines = 2,
+                    style = MaterialTheme.typography.bodySmall)
             }
             LazyColumn(
                 Modifier.fillMaxWidth().weight(0.54f), state = list, reverseLayout = true,
@@ -134,7 +150,9 @@ fun HomeScreen(vm: PetViewModel) {
             ) {
                 items(count = vm.messages.size) { i ->
                     val m = vm.messages[vm.messages.size - 1 - i]
-                    Box(Modifier.animateItem()) { Bubble(m.text, m.fromPet, vm.look.color, vm.chatFont) }
+                    Box(Modifier.animateItem().pointerInput(m.text) { detectTapGestures(onLongPress = { vm.togglePin(m.text) }) }) {
+                        Bubble(m.text, m.fromPet, vm.look.color, vm.chatFont)
+                    }
                 }
             }
             // 💬 ideas para hablar: unas se envían, otras se escriben en la caja para que las completes
@@ -153,24 +171,31 @@ fun HomeScreen(vm: PetViewModel) {
                     "🧠 ¿Qué sabes?" to "qué has aprendido", "🫶 ¿Y de mí?" to "qué sabes de mí", "📔 Diario" to "mi diario", "❓ Ayuda" to "ayuda",
                 )) { (label, cmd) -> AssistChip(onClick = { vm.quick(cmd) }, label = { Text(label) }) }
             }
+            // modo zurdo: la fila se dibuja al revés (micro a la izquierda)
+            val dir = if (vm.leftHanded) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides dir) {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { vm.setVoice(!vm.voiceOn) }) { Text(if (vm.voiceOn) "🔊" else "🔈") }
+                IconButton(onClick = { vm.setVoice(!vm.voiceOn) }, modifier = Modifier.semantics { contentDescription = if (vm.voiceOn) "Silenciar la voz" else "Activar la voz" }) { Text(if (vm.voiceOn) "🔊" else "🔈") }
+                Box(Modifier.weight(1f)) { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
                 OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it; vm.typing = it.isNotEmpty() }, // reacciona mientras escribes
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text("Háblale a ${vm.look.name}…") },
-                    maxLines = 3,
-                    shape = RoundedCornerShape(24.dp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { vm.send(input); input = "" }),
-                )
+                        value = input,
+                        onValueChange = { input = it; vm.typing = it.isNotEmpty() }, // reacciona mientras escribes
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("Háblale a ${vm.look.name}…") },
+                        maxLines = 3,
+                        shape = RoundedCornerShape(24.dp),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { vm.send(input); input = "" }),
+                    )
+                } }
                 Spacer(Modifier.size(6.dp))
                 val pulse = rememberInfiniteTransition(label = "mic").animateFloat(1f, 1.12f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "p")
                 if (input.isBlank()) FilledIconButton(modifier = Modifier.graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }, onClick = {
                     launchMic()
                 }) { Text("🎤") }
-                else FilledIconButton(onClick = { vm.send(input); input = "" }, enabled = !vm.thinking) { Text("➤") }
+                else FilledIconButton(onClick = { vm.send(input); input = "" }, enabled = !vm.thinking,
+                    modifier = Modifier.semantics { contentDescription = "Enviar" }) { Text("➤") }
+            }
             }
         }
         FxLayer(vm.fx, Modifier.fillMaxSize())

@@ -92,6 +92,7 @@ private fun spawn(list: MutableList<Particle>, f: Fx, w: Float, h: Float) {
         Fx.QUESTION -> add(3, listOf("❓", "❔")) { floatArrayOf(cx + r.nextFloat() * 200 - 100, cy - 60, r.nextFloat() * 40 - 20, -90f, 1.6f, 48f, 0f) }
         Fx.NOTES -> add(8, listOf("🎵", "🎶")) { floatArrayOf(cx + r.nextFloat() * 120 - 60, cy, r.nextFloat() * 200 - 100, -120f - r.nextFloat() * 80, 2.2f, 44f, -10f) }
         Fx.BUBBLES -> add(16, listOf("🫧")) { floatArrayOf(cx + r.nextFloat() * 300 - 150, cy + 80 + r.nextFloat() * 60, r.nextFloat() * 40 - 20, -80f - r.nextFloat() * 120, 2.2f + r.nextFloat(), 26f + r.nextFloat() * 30, -15f) }
+        Fx.RAINBOW -> add(1, listOf("🌈")) { floatArrayOf(cx, cy + 40, 0f, -40f, 3.2f, 170f, -4f) }
         Fx.ZZZ -> add(4, listOf("💤")) { i -> floatArrayOf(cx + 60 + i * 20, cy - 40, 30f, -60f, 2.5f + i * 0.4f, 40f + i * 8, 0f) }
     }
     if (list.size > 300) list.subList(0, list.size - 300).clear()

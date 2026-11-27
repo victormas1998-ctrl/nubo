@@ -39,6 +39,33 @@ class Extras5(private val mem: Memory, private val rnd: Random) {
             val off = if (t.contains("manana")) 1 else 0
             return Reply("📅 Miro tu calendario…", Mood.CURIOUS, 0, PetAction.Calendar(off))
         }
+        // 📝 notas en un sitio del mapa (te las dice al llegar)
+        Regex("^(?:nota (?:del sitio|de|para) |apunta en (?:el sitio )?)(.+?):? (?:que )?(.{4,})$").find(t)?.let { m ->
+            val place = mem.places.firstOrNull { norm(it.name) == stripArt(m.groupValues[1]) } ?: return@let
+            mem.lists["sitionota:${norm(place.name)}"] = arrayListOf(orig(m, 2))
+            return Reply("📍📝 Nota para «${place.name}»: «${orig(m, 2)}». Te la diré cuando lleguemos.", Mood.HAPPY, 2)
+        }
+        // 📰 resumir un texto (sin cerebro grande: las frases más importantes)
+        Regex("^(?:resume|resumeme|hazme un resumen de|resumen de)(?: esto| este texto)?:? (.{60,})$").find(t)?.let { _ ->
+            val text = raw.substringAfter(':', raw).let { if (it.length < 60) raw else it }.trim()
+            val sentences = text.split(Regex("(?<=[.!?])\\s+")).filter { it.length > 20 }
+            if (sentences.size <= 2) return Reply("📰 Es tan corto que el resumen es él mismo 😄", Mood.HAPPY, 0)
+            val words = norm(text).split(' ').filter { it.length > 4 }.groupingBy { it }.eachCount()
+            val best = sentences.withIndex().sortedByDescending { (_, s) -> norm(s).split(' ').sumOf { words[it] ?: 0 } / (1 + s.length / 80) }.take(2).sortedBy { it.index }
+            return Reply("📰 En resumen:\n" + best.joinToString("\n") { "• " + it.value.trim() }, Mood.HAPPY, 2)
+        }
+        // 🎧 resumen de música del mes
+        if (has(t, "resumen de musica", "musica del mes", "que he escuchado este mes")) {
+            val from = System.currentTimeMillis() - 30L * 86_400_000
+            val l = mem.watched.filter { it.third >= from }
+            if (l.isEmpty()) return Reply("🎧 Este mes no hemos escuchado nada juntos (o no tengo acceso a lo que suena).", Mood.CURIOUS, 0)
+            val top = l.groupingBy { it.first }.eachCount().entries.sortedByDescending { it.value }.take(3)
+            val apps = l.groupingBy { it.second }.eachCount().maxByOrNull { it.value }?.key
+            return Reply("🎧 Tu mes: ${l.size} cosas vistas o escuchadas, sobre todo en $apps.\nTop: " + top.joinToString(" · ") { "${it.key.take(40)} (${it.value})" }, Mood.EXCITED, 1)
+        }
+        // 📱 tiempo de pantalla
+        if (has(t, "tiempo de pantalla", "cuanto he usado el movil", "cuanto tiempo llevo con el movil", "cuanto uso el movil"))
+            return Reply("📱 Miro cuánto has usado el móvil hoy…", Mood.CURIOUS, 0, PetAction.ScreenTime)
         // 🌎 tu país
         Regex("^(?:soy|vivo en|soy de) (espana|mexico|argentina|colombia)$").find(t)?.let { m ->
             val r = listOf("espana", "mexico", "argentina", "colombia").indexOf(m.groupValues[1])

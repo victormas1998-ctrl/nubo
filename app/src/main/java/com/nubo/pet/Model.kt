@@ -5,7 +5,7 @@ import kotlin.math.sqrt
 enum class Mood { HAPPY, NEUTRAL, SAD, SLEEPY, DIZZY, CURIOUS, EXCITED, HUNGRY, LOVE }
 
 /** Efectos visuales que acompañan a una respuesta. */
-enum class Fx { HEARTS, FOOD, STARS, CONFETTI, QUESTION, NOTES, ZZZ, BUBBLES }
+enum class Fx { HEARTS, FOOD, STARS, CONFETTI, QUESTION, NOTES, ZZZ, BUBBLES, RAINBOW }
 
 data class Look(
     val name: String = "Nubo",
@@ -64,6 +64,7 @@ sealed interface PetAction {
     data class ShareText(val text: String) : PetAction
     data class Ambient(val kind: String, val minutes: Int = 30) : PetAction
     data class Calendar(val dayOffset: Int) : PetAction
+    data object ScreenTime : PetAction
 }
 
 data class Reply(
@@ -121,6 +122,8 @@ object Unlocks {
         0xFFFFA6C9, 0xFFFFD27F, 0xFF8FB8FF, 0xFF4A4A5E,
         0xFF7C9CFF, 0xFFFF8FAB, 0xFF7ED957, 0xFFFFC94D, 0xFFB18CFF, 0xFF5ED6D6,
         0xFFFF9F5A, 0xFFB0B7C3, 0xFFFF6B6B, 0xFF3DDC97, 0xFF6C63FF, 0xFFF5F0E1,
+        // variantes reales de ajolote: dorado albino, melanístico (casi negro) y salvaje (verde oliva)
+        0xFFFFD54F, 0xFF33333D, 0xFF7A8450,
     )
 }
 

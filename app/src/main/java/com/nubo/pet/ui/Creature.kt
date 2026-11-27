@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.nubo.pet.Look
 import com.nubo.pet.Mood
 import kotlinx.coroutines.delay
@@ -181,7 +183,7 @@ fun Creature(
         }
     }
 
-    Canvas(modifier.then(gestures)) {
+    Canvas(modifier.then(gestures).semantics { contentDescription = "${look.name}, tu ajolote" + when (mood) { Mood.SLEEPY -> ", tiene sueño"; Mood.SAD -> ", está triste"; Mood.HUNGRY -> ", tiene hambre"; Mood.EXCITED -> ", está muy contento"; Mood.LOVE -> ", te quiere"; else -> "" } }) {
         val stage = when { level >= 6 -> 1f; level >= 3 -> 0.9f; else -> 0.78f }
         val r = size.minDimension * 0.30f * stage
         if (showScene) drawScene(look.scene, LocalTime.now().hour, clock.value, center.y + r)

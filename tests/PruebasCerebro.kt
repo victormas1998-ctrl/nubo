@@ -348,6 +348,11 @@ fun main() = runBlocking {
     say("ruido blanco", "suave", "Ambient")
     say("¿qué tengo hoy en el calendario?", "", "Calendar(dayOffset=0)")
     say("mi agenda de mañana", "", "Calendar(dayOffset=1)")
+    println("── Tanda 13 ──")
+    say("nota de casa: regar las plantas del balcón", "casa")
+    say("resume esto: El ajolote es un anfibio de México. Vive en los canales de Xochimilco y está en peligro. Puede regenerar partes de su cuerpo, algo que estudian los científicos. Además tiene branquias externas muy llamativas.", "En resumen")
+    say("resumen de música del mes", "")
+    say("tiempo de pantalla", "", "ScreenTime")
     println("── Guardar y recargar la memoria ──")
     mem.inc("games", 3); mem.achievements += "first_fact"; mem.streak = 4
     mem.write(mem.snapshot())

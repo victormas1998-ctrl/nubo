@@ -91,6 +91,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     var fxVolume by mutableIntStateOf(mem.counters["fxVol"] ?: 60); private set
     var sceneAmbient by mutableStateOf(mem.count("sceneAmbient") == 1); private set
     var photoStamp by mutableIntStateOf(0); private set
+    var leftHanded by mutableStateOf(mem.count("leftHanded") == 1); private set
     @Suppress("unused") private val fxInit = run { SoundFx.volume = fxVolume / 100f }
     // ---- tanda 9: cuidados
     /** Suciedad 0..100: sube con el tiempo y al explorar; el baño la quita. */
@@ -398,6 +399,12 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
             is PetAction.Weather -> fetchWeather()
             is PetAction.Ambient -> if (a.kind == "stop") SoundFx.stopAmbient() else SoundFx.ambient(a.kind, a.minutes)
             is PetAction.Calendar -> readCalendar(a.dayOffset)
+            is PetAction.ScreenTime -> {
+                val ms = screenTimeToday()
+                if (ms == null) { say("📱 Para saberlo necesito el permiso «Acceso a uso» (está en Estilo → Modo explorador).", Mood.CURIOUS) }
+                else { val h = ms / 3_600_000; val m = ms / 60_000 % 60
+                    say("📱 Hoy llevas ${if (h > 0) "$h h " else ""}$m min con el móvil. " + when { h >= 5 -> "Uf… ¿un descanso? Di «modo desconexión» 🌳"; h >= 3 -> "Ni mucho ni poco 😉"; else -> "¡Muy bien! 👍" }, Mood.HAPPY) }
+            }
             is PetAction.ShareText -> {
                 skipLeave = true
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, a.text)
@@ -477,7 +484,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
         when (id) {
             "comb" -> { happiness = (happiness + 8f).coerceAtMost(100f); fx.tryEmit(Fx.HEARTS); care("wkPets")
                 say(listOf("💇 ¡Peinado de branquias! Ahora soy el ajolote más guapo del lago ✨", "Mmm, cosquillitas en las branquias 🥰").random(), Mood.LOVE) }
-            "bath" -> { happiness = (happiness + 10f).coerceAtMost(100f); fx.tryEmit(Fx.BUBBLES); updateDirt(0f); care("wkBaths"); if (!quiet) repeat(3) { SoundFx.bubble() }
+            "bath" -> { happiness = (happiness + 10f).coerceAtMost(100f); fx.tryEmit(Fx.BUBBLES); updateDirt(0f); care("wkBaths"); fx.tryEmit(Fx.RAINBOW); if (!quiet) repeat(3) { SoundFx.bubble() }
                 say(listOf("¡Splash! 🫧 Los ajolotes vivimos en el agua, ¡esto es el paraíso!", "Burbujitas… 🛁 qué gustito", "¡Glu glu glu! 🫧").random(), Mood.LOVE) }
             "nap" -> { sleeping = true; energy = (energy + 15f).coerceAtMost(100f); fx.tryEmit(Fx.ZZZ); say("Una siestecita… 😴 Tócame para despertarme.", Mood.SLEEPY) }
             "ball" -> { mem.inc("games"); fx.tryEmit(Fx.STARS); react(Mood.EXCITED, 2500); updateFitness(fitness + 15f); updateDirt(dirt + 5f); care("wkPlays")
@@ -631,6 +638,10 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
             else -> "🌡️" to "raro"
         }
         mem.counters["wxCode"] = code; mem.counters["wxAt"] = (System.currentTimeMillis() / 60_000).toInt()
+        // ❄️ primera nevada del invierno / 🔥 primer día de calor del verano
+        val season = LocalDate.now().let { if (it.monthValue >= 7) it.year else it.year - 1 }
+        if (code in 71..77 && mem.count("firstSnow") != season) { mem.counters["firstSnow"] = season; say("❄️❄️ ¡¡LA PRIMERA NEVADA DEL INVIERNO!! ¡Haz una bola por mí! ⛄", Mood.EXCITED); fx.tryEmit(Fx.CONFETTI) }
+        if (!max.isNaN() && max >= 30 && mem.count("firstHeat") != LocalDate.now().year) { mem.counters["firstHeat"] = LocalDate.now().year; say("🔥 ¡Primer día de calor del año! Yo me quedo en el agua fresquita 🧊", Mood.EXCITED) }
         val tip = when { code in 61..67 || code in 80..82 || rain >= 60 -> "¡Coge paraguas! ☂️"; code in 71..77 -> "¡Abrígate mucho! 🧣"
             !max.isNaN() && max >= 30 -> "¡Bebe agua y busca sombra! 🥤"; !min.isNaN() && min <= 5 -> "Hace frío, ponte chaqueta 🧥"; else -> "¡Buen día para pasear! 🐾" }
         say("$emoji Ahora ${if (!temp.isNaN()) "${temp.toInt()} °C" else ""}, $desc." +
@@ -638,6 +649,25 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     }
     /** ¿Está lloviendo según el último parte (de hace menos de 3 h)? Para el escenario. */
     val rainingNow: Boolean get() = (System.currentTimeMillis() / 60_000).toInt() - mem.count("wxAt") < 180 && mem.count("wxCode").let { it in 51..67 || it in 80..82 || it in 95..99 }
+
+    fun changeLeftHanded(v: Boolean) { leftHanded = v; setCounter("leftHanded", if (v) 1 else 0) }
+
+    // ---------------- mensajes fijados ----------------
+    fun pinned(): List<String> { memVersion; return mem.lists["fijados"].orEmpty().toList() }
+    fun togglePin(text: String) {
+        val l = mem.list("fijados")
+        if (text in l) l.remove(text) else { l += text.take(400); while (l.size > 8) l.removeAt(0) }
+        memVersion++; save()
+    }
+
+    /** Tiempo de uso del móvil hoy (con el permiso «Acceso a uso»). */
+    fun screenTimeToday(): Long? {
+        val ctx = getApplication<Application>()
+        if (!Explorer.hasUsageAccess(ctx)) return null
+        val usm = ctx.getSystemService(android.app.usage.UsageStatsManager::class.java) ?: return null
+        val start = LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        return runCatching { usm.queryAndAggregateUsageStats(start, System.currentTimeMillis()).values.sumOf { it.totalTimeInForeground } }.getOrNull()
+    }
 
     fun changeFxVolume(v: Int) { fxVolume = v; SoundFx.volume = v / 100f; setCounter("fxVol", v) }
     fun changeSceneAmbient(v: Boolean) { sceneAmbient = v; setCounter("sceneAmbient", if (v) 1 else 0); if (v) startSceneAmbient() else SoundFx.stopAmbient() }
@@ -706,6 +736,8 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
     /** Comenta cuando enchufas el móvil (solo con la app abierta). */
     private val powerReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: android.content.Context, i: Intent) {
+            if (i.action == Intent.ACTION_HEADSET_PLUG && i.getIntExtra("state", 0) == 1 && !isInitialStickyBroadcast)
+                talkMaybe(listOf("🎧 ¡Auriculares puestos! ¿Qué escuchamos?", "🎧 Modo concierto privado activado 🎶").random())
             if (i.action == Intent.ACTION_POWER_CONNECTED) talkMaybe(listOf("🔌 ¡Ñam, energía! Gracias por enchufarme", "⚡ ¡Cargando pilas! Glu, glu", "🔋 Mmm, electricidad fresquita").random())
         }
     }
@@ -1018,6 +1050,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
             if (res[0] < 15f) {
                 target = null
                 say("¡¡Hemos llegado a «${t.name}»!! 🎉🐾", Mood.EXCITED)
+                mem.lists["sitionota:${norm(t.name)}"]?.firstOrNull()?.let { say("📝 Tu nota de «${t.name}»: $it", Mood.CURIOUS) }
                 fx.tryEmit(Fx.CONFETTI); unlock("arrive")
                 gainXp(10); save()
             }
@@ -1031,7 +1064,7 @@ class PetViewModel(app: Application) : AndroidViewModel(app) {
             sensors.start(); sensors.setCompass(mapVisible); tracker.start(mapVisible)
             startSceneAmbient()
             if (!powerRegistered) runCatching {
-                androidx.core.content.ContextCompat.registerReceiver(getApplication(), powerReceiver, IntentFilter(Intent.ACTION_POWER_CONNECTED), androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+                androidx.core.content.ContextCompat.registerReceiver(getApplication(), powerReceiver, IntentFilter(Intent.ACTION_POWER_CONNECTED).apply { addAction(Intent.ACTION_HEADSET_PLUG) }, androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
                 powerRegistered = true
             }
             if (voiceOn && voice == null) voice = Voice(getApplication(), mem.voicePreset, mem.voiceName)
